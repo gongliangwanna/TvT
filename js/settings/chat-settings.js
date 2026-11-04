@@ -367,12 +367,56 @@ function setupChatSettings() {
         showToast('已恢复默认通话背景');
     });
     
+    for (const [id, field] of [
+        ['setting-online-status-prompt', 'onlineStatusPromptEnabled'],
+        ['setting-reset-status-on-new-game', 'resetStatusOnNewGame']
+    ]) {
+        document.getElementById(id)?.addEventListener('change', async (event) => {
+            const input = event.currentTarget;
+            const character = db.characters.find(c => c.id === currentChatId);
+            if (!character) return;
+            const previous = character[field];
+            character[field] = input.checked;
+            input.disabled = true;
+            try {
+                if (!await saveCharacter(character.id)) {
+                    character[field] = previous;
+                    if (currentChatId === character.id) input.checked = previous !== false;
+                    showToast('在线状态设置保存失败');
+                }
+            } finally {
+                input.disabled = false;
+            }
+        });
+    }
+
+    document.getElementById('reset-online-status-btn')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        const character = db.characters.find(c => c.id === currentChatId);
+        if (!character) return;
+        const previousStatus = character.status;
+        const previousResetAt = character.onlineStatusResetAt;
+        resetChatStatus(character);
+        button.disabled = true;
+        try {
+            if (!await saveCharacter(character.id)) {
+                character.onlineStatusResetAt = previousResetAt;
+                if (character.status === '在线') setChatStatus(character, previousStatus);
+                showToast('在线状态重置失败');
+                return;
+            }
+            showToast('角色状态已恢复为「在线」');
+        } finally {
+            button.disabled = false;
+        }
+    });
+
     document.getElementById('clear-chat-history-btn')?.addEventListener('click', async () => {
         const character = db.characters.find(c => c.id === currentChatId);
         if (!character) return;
         if (confirm(`你确定要清空与“${character.remarkName}”的所有聊天记录吗？这个操作是不可恢复的！`)) {
             character.history = [];
-            character.status = '在线';
+            resetChatStatus(character);
             // 清除拉黑相关记忆
             character.blockHistory = [];
             character.friendRequests = [];
@@ -390,9 +434,6 @@ function setupChatSettings() {
             await saveCharacter(currentChatId);
             renderMessages(false, true);
             renderChatList();
-            if (currentChatId === character.id) {
-                document.getElementById('chat-room-status-text').textContent = '在线';
-            }
             showToast('聊天记录已清空');
         }
     });
@@ -432,22 +473,17 @@ function setupChatSettings() {
             delete exportChar.friendRequests;
             delete exportChar.userFriendRequests;
             delete exportChar.phoneControlHistory;
+            delete exportChar.userImageFaceLock;
 
             const pngDataUrl = await writeOvoPngMetadata(base64Image, exportChar);
-            const a = document.createElement('a');
-            a.href = pngDataUrl;
-            a.download = `OVO角色卡_${character.remarkName || character.realName || '未命名'}_${new Date().toISOString().slice(0, 10)}.png`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            showToast('PNG 角色卡导出成功');
+            await OvoFileDownload.saveImage(pngDataUrl, `OVO角色卡_${character.remarkName || character.realName || '未命名'}_${new Date().toISOString().slice(0, 10)}.png`);
         } catch (error) {
             console.error('导出 PNG 角色卡失败:', error);
             showToast(`导出失败: ${error.message}`);
         }
     });
 
-    document.getElementById('export-ovo-card-json-btn')?.addEventListener('click', () => {
+    document.getElementById('export-ovo-card-json-btn')?.addEventListener('click', async () => {
         const character = db.characters.find(c => c.id === currentChatId);
         if (!character) return showToast('未找到角色数据');
 
@@ -459,24 +495,17 @@ function setupChatSettings() {
         delete exportChar.friendRequests;
         delete exportChar.userFriendRequests;
         delete exportChar.phoneControlHistory;
+        delete exportChar.userImageFaceLock;
 
         const jsonStr = JSON.stringify(exportChar, null, 2);
         const blob = new Blob([jsonStr], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
+        await OvoFileDownload.save(blob, `OVO角色卡_${character.remarkName || character.realName || '未命名'}_${new Date().toISOString().slice(0, 10)}.json`);
         
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `OVO角色卡_${character.remarkName || character.realName || '未命名'}_${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
         
-        showToast('JSON 角色卡导出成功');
     });
 
     // --- 聊天记录导出 ---
-    document.getElementById('export-chat-history-btn')?.addEventListener('click', () => {
+    document.getElementById('export-chat-history-btn')?.addEventListener('click', async () => {
         const character = db.characters.find(c => c.id === currentChatId);
         if (!character) return;
         if (!character.history || character.history.length === 0) {
@@ -492,15 +521,8 @@ function setupChatSettings() {
             history: character.history
         };
         const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `聊天记录_${character.remarkName}_${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        showToast('聊天记录导出成功');
+        await OvoFileDownload.save(blob, `聊天记录_${character.remarkName}_${new Date().toISOString().slice(0, 10)}.json`);
+
     });
 
     // --- 聊天记录导入 ---
@@ -1416,6 +1438,7 @@ function loadSettingsToSidebar() {
         if (enableDynamicAgeEl) enableDynamicAgeEl.checked = e.enableDynamicAge || false;
         
         document.getElementById('setting-char-remark').value = e.remarkName;
+        window.CharacterProfile?.loadSettings(e);
         
         const timezoneEl = document.getElementById('setting-char-timezone');
         const timezonePresetEl = document.getElementById('setting-char-timezone-preset');
@@ -1947,6 +1970,8 @@ function loadSettingsToSidebar() {
         document.getElementById('setting-timestamp-style').value = e.timestampStyle || 'bubble';
         document.getElementById('setting-timestamp-format').value = e.timestampFormat || 'hm';
         document.getElementById('setting-show-status').checked = e.showStatus !== false;
+        document.getElementById('setting-online-status-prompt').checked = e.onlineStatusPromptEnabled !== false;
+        document.getElementById('setting-reset-status-on-new-game').checked = e.resetStatusOnNewGame !== false;
         document.getElementById('setting-show-status-update-msg').checked = e.showStatusUpdateMsg || false;
         document.getElementById('setting-show-reminder-msg').checked = e.showReminderMsg !== false;
         document.getElementById('setting-avatar-system-enabled').checked = e.avatarSystemEnabled || false;
@@ -2021,6 +2046,7 @@ function loadSettingsToSidebar() {
                 
                 // 清空记录与状态
                 char.history = [];
+                if (char.resetStatusOnNewGame !== false) resetChatStatus(char);
                 char.tokens = 0;
                 if (char.memory) {
                     char.memory.journal = [];
@@ -2255,6 +2281,7 @@ function loadSettingsToSidebar() {
         if (gptArtistEl) {
             gptArtistEl.value = e.gptArtistPrompt || '';
         }
+        window.OvoFaceLock?.loadSettings(e);
 
         const ar = e.autoReply || {};
         document.getElementById('setting-auto-reply-enabled').checked = ar.enabled || false;
@@ -2448,8 +2475,12 @@ async function saveSettingsFromSidebar() {
             return;
         }
         // 保存提醒阈值不删展示历史，整理在独立页面由用户手动确认。
+        try { window.OvoFaceLock?.saveSettings(e); }
+        catch (error) { showToast(error.message); return; }
         try { if (window.Moments) window.Moments.saveCharacterSettings(e); }
         catch (error) { showToast(error.message || '动态设置无效，请检查时间'); return; }
+        try { window.CharacterProfile?.saveSettings(e); }
+        catch (error) { showToast(error.message); return; }
         const avatarPreviewEl = document.getElementById('setting-char-avatar-preview');
         if (avatarPreviewEl) {
             e.avatar = avatarPreviewEl.src;

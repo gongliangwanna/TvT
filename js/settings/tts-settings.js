@@ -147,18 +147,13 @@ function importTTSPresets() {
     input.click();
 }
 
-function exportTTSPresets() {
+async function exportTTSPresets() {
     const presets = db.ttsPresets || [];
     if (!presets.length) return showToast('没有可导出的 TTS 预设');
     const safePresets = presets.map(({ apiKey, volcAccessToken, elevenApiKey, ...preset }) => ({ ...preset, apiKey: '', volcAccessToken: '', elevenApiKey: '' }));
     const blob = new Blob([JSON.stringify(safePresets, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'tts_presets_' + Date.now() + '.json';
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('TTS 预设已导出');
+    await OvoFileDownload.save(blob, 'tts_presets_' + Date.now() + '.json');
+
 }
 
 // 在页面加载时填充 TTS 预设列表，并绑定气泡样式「导入文档」（委托到 document，因按钮在 chat/group-settings-form 内）
@@ -217,44 +212,5 @@ document.addEventListener('DOMContentLoaded', () => {
 function promptForBackupIfNeeded(triggerType) {
     if (triggerType === 'history_milestone') {
         showToast('uwu提醒您：记得备份噢');
-    }
-}
-
-// 重新计算并更新角色状态
-function recalculateChatStatus(chat) {
-    if (!chat || !chat.history) return;
-    
-    // 仅针对私聊且非群聊
-    // 注意：虽然函数参数叫 chat，但在调用处需确保是 private 类型或者在这里判断
-    // 由于群聊没有状态栏，这里主要针对 private
-    // 但为了通用性，我们可以检查 chat.realName 是否存在
-    
-    if (!chat.realName) return; // 简单判断，群聊通常没有单人的 realName 用于状态更新（群聊逻辑不同）
-
-    const updateStatusRegex = new RegExp(`\\[${chat.realName}更新状态为：(.*?)\\]`);
-    let foundStatus = '在线'; // 默认状态
-
-    // 倒序遍历历史记录
-    for (let i = chat.history.length - 1; i >= 0; i--) {
-        const msg = chat.history[i];
-        // 忽略被撤回的消息
-        if (msg.isWithdrawn) continue;
-
-        const match = msg.content.match(updateStatusRegex);
-        if (match) {
-            foundStatus = match[1];
-            break; // 找到最近的一个状态，停止遍历
-        }
-    }
-
-    // 更新状态
-    chat.status = foundStatus;
-    
-    // 如果当前正在该聊天室，实时更新 UI
-    if (currentChatId === chat.id) {
-        const statusTextEl = document.getElementById('chat-room-status-text');
-        if (statusTextEl) {
-            statusTextEl.textContent = foundStatus;
-        }
     }
 }

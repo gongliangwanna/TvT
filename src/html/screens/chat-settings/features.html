@@ -95,6 +95,14 @@
                                     <label class="bilingual-display-row">其他位置的译文显示
                                         <select id="setting-bilingual-global-display"><option value="click">点击查看翻译</option><option value="both">默认同时显示</option></select>
                                     </label>
+                                    <label class="bilingual-display-row">查手机对话的译文显示
+                                        <select id="setting-bilingual-peek-conversation-display">
+                                            <option value="inherit">跟随其他位置</option>
+                                            <option value="click">点击查看翻译</option>
+                                            <option value="both">默认同时显示</option>
+                                            <option value="inline">外语「中文翻译」</option>
+                                        </select>
+                                    </label>
                                 </div>
                                 <div class="kkt-item">
                                     <div class="kkt-item-label">自定义回复条数</div>
@@ -191,8 +199,16 @@
                                         <div class="kkt-item-control poke-setting-input-wrap"><input type="text" id="setting-poke-char-suffix" maxlength="20" placeholder="例如：的肩膀"></div>
                                     </div>
                                     <div class="kkt-item">
+                                        <div class="kkt-item-label" style="display:block; min-width:0;">允许角色修改自己的拍一拍<p class="kkt-item-hint">保存新后缀，并在聊天中提示</p></div>
+                                        <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-allow-character-poke-update"><span class="kkt-slider"></span></label></div>
+                                    </div>
+                                    <div class="kkt-item">
                                         <label class="kkt-item-label" for="setting-poke-user-suffix">我的被拍后缀</label>
                                         <div class="kkt-item-control poke-setting-input-wrap"><input type="text" id="setting-poke-user-suffix" maxlength="20" placeholder="例如：的猫耳朵"></div>
+                                    </div>
+                                    <div class="kkt-item">
+                                        <div class="kkt-item-label" style="display:block; min-width:0;">允许角色修改我的拍一拍<p class="kkt-item-hint">仅此单聊生效，不影响其他角色</p></div>
+                                        <div class="kkt-item-control"><label class="kkt-switch"><input type="checkbox" id="setting-allow-user-poke-update"><span class="kkt-slider"></span></label></div>
                                     </div>
                                     <div class="kkt-item">
                                         <div class="kkt-item-label">动效强度</div>
