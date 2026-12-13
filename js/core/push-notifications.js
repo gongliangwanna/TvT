@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    function config(values) {
+    function config(values, anonymous = false) {
         let url;
         try { url = new URL(values.url); } catch (_) { throw new Error('请填写已部署的 OVO 推送服务地址'); }
         const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
@@ -9,29 +9,75 @@
             throw new Error('推送服务必须使用 HTTPS（本机调试除外）');
         }
         if (url.username || url.password || url.search || url.hash) throw new Error('服务地址不能包含账号、查询参数或锚点');
-        if (!values.key?.trim()) throw new Error('请填写推送服务的客户端 Token');
-        return { url: url.href.replace(/\/$/, ''), key: values.key.trim() };
+        if (!values.key?.trim() && !anonymous) throw new Error('请填写推送服务的客户端 Token');
+        return { url: url.href.replace(/\/$/, ''), key: values.key?.trim() || '' };
     }
 
-    async function request(values, route, method = 'GET', body) {
-        const settings = config(values);
+    function requestSignal(caller, timeout) {
+        if (!caller || caller.aborted) return caller || timeout;
+        if (AbortSignal.any) return AbortSignal.any([caller, timeout]);
+        // Older browsers must still honor both the stop button and the upload deadline.
+        const controller = new AbortController();
+        const cancel = event => {
+            caller.removeEventListener('abort', cancel);
+            timeout.removeEventListener('abort', cancel);
+            controller.abort(event.target.reason);
+        };
+        caller.addEventListener('abort', cancel);
+        timeout.addEventListener('abort', cancel);
+        return controller.signal;
+    }
+
+    async function request(values, route, method = 'GET', body, options = {}) {
+        const anonymous = values.mode === 'public' && options.anonymous === true;
+        const settings = config(values, anonymous);
+        const address = settings.url + (values.mode === 'public' ? '/public' : '') + route;
+        const payload = body ? JSON.stringify(body) : undefined;
+        const background = route.startsWith('/background/');
+        const bytes = payload && (background || options.keepalive) ? new TextEncoder().encode(payload).byteLength : 0;
+        // Keep small requests responsive, but allow time for multi-megabyte reply contexts.
+        const extra = background && bytes >= 256 * 1024 ? Math.min(4, Math.ceil(bytes / (1024 * 1024))) : 0;
+        const seconds = 12 * (1 + extra);
+        const timeout = AbortSignal.timeout(seconds * 1000);
+        const signal = requestSignal(options.signal, timeout);
+        function requestError(error) {
+            if (options.signal?.aborted) return options.signal.reason || error;
+            const raw = error.name + ': ' + error.message;
+            // Some browsers report an expired signal as AbortError instead of TimeoutError.
+            if ((timeout.aborted && signal.aborted) || error.name === 'TimeoutError') {
+                return Object.assign(new Error(`后台请求超时，等待 ${seconds} 秒后仍未收到完整响应。`),
+                    { code: 'request_timeout', raw });
+            }
+            if (error.name === 'AbortError') {
+                return Object.assign(new Error('后台请求中途被取消，未能确认结果，请检查当前状态后再试。'),
+                    { code: 'request_aborted', raw });
+            }
+            return Object.assign(new Error('无法连接推送服务器，请检查地址、网络及服务器允许的网站来源'),
+                { code: 'network_error', raw });
+        }
         let response;
         try {
-            response = await fetch(settings.url + route, {
+            response = await fetch(address, {
                 method, credentials: 'omit', redirect: 'error', cache: 'no-store',
-                headers: { Authorization: 'Bearer ' + settings.key, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-                body: body ? JSON.stringify(body) : undefined,
-                signal: AbortSignal.timeout(12000)
+                headers: { ...(anonymous ? {} : { Authorization: 'Bearer ' + settings.key }), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+                body: payload, keepalive: options.keepalive === true && bytes <= 60_000, signal
             });
         } catch (error) {
-            throw new Error(error.name === 'TimeoutError' ? '推送服务器响应超时' : '无法连接推送服务器，请检查地址、网络及服务器允许的网站来源');
+            throw requestError(error);
         }
         if (!response.ok) {
+            if (values.mode === 'public' || background) {
+                const error = await response.json().catch(() => null);
+                if (typeof error?.error === 'string') throw Object.assign(new Error(error.error.slice(0, 180)), { status: response.status, code: error.code, raw: `HTTP ${response.status} ${response.statusText}: ${error.error}` });
+            }
             const messages = { 401: '推送服务器 Token 无效', 403: '服务器未允许当前网站来源', 404: '推送接口或设备登记不存在，请检查服务地址或重新连接' };
-            throw new Error(messages[response.status] || `推送服务器请求失败（${response.status}）`);
+            throw Object.assign(new Error(messages[response.status] || `推送服务器请求失败（${response.status}）`), { status: response.status, raw: `HTTP ${response.status} ${response.statusText}` });
         }
         let result;
-        try { result = await response.json(); } catch (_) { throw new Error('服务器返回格式不正确，请使用配套的 OVO 推送服务'); }
+        try { result = await response.json(); } catch (error) {
+            if (signal.aborted || error.name !== 'SyntaxError') throw requestError(error);
+            throw new Error('服务器返回格式不正确，请使用配套的 OVO 推送服务');
+        }
         return result;
     }
 
@@ -42,9 +88,17 @@
         }
         let timer;
         try {
+            const worker = navigator.serviceWorker;
+            const ensureRegistration = async () => {
+                if (worker.getRegistration && worker.register && !await worker.getRegistration()) {
+                    const script = new URL('sw.js', window.OVOFileUpdate?.baseUrl || location.href);
+                    await worker.register(script.href, { updateViaCache: 'none' });
+                }
+                return worker.ready;
+            };
             return await Promise.race([
-                navigator.serviceWorker.ready,
-                new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('通知服务尚未就绪，请刷新网页后重试')), 12000); })
+                ensureRegistration(),
+                new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('通知服务初始化超时，请确认网络正常再重试')), 60000); })
             ]);
         } finally { clearTimeout(timer); }
     }
@@ -94,13 +148,14 @@
         return '已断开服务器推送';
     }
 
-    async function test(values, deviceId) {
+    async function test(values, deviceId, appearance) {
         if (!deviceId) throw new Error('请先连接并登记当前设备');
         const reg = await registration();
         if (!await reg.pushManager.getSubscription()) throw new Error('本机推送订阅已失效，请重新连接');
-        const result = await request(values, '/test', 'POST', { deviceId });
+        const result = await request(values, '/test', 'POST', { deviceId, ...(appearance ? { appearance } : {}) });
         if (result.accepted !== true) throw new Error('推送服务未确认发送成功');
+        return result;
     }
 
-    window.OvoPush = { connect, disconnect, test, config };
+    window.OvoPush = { connect, disconnect, test, config, request };
 })();

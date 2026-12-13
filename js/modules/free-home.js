@@ -1,9 +1,15 @@
 // 自由主屏幕的数据与手势独立于经典主屏幕，旧预设仍由 ui.js 渲染。
+const FREE_HOME_PLACEHOLDER_IDS = [
+    'couple-space-app', 'read-together-app', 'watch-together-app',
+    'script-app', 'arcade-app', 'observatory-app'
+];
+const FREE_HOME_MAX_PAGES = 30;
+const FREE_HOME_LAYOUT_LIMIT = FREE_HOME_MAX_PAGES + 2; // 允许两次默认入口更新各补一页。
 const FREE_HOME_APPS = [
     'chat-list-screen', 'api-settings-screen', 'wallpaper-screen', 'world-book-screen',
     'customize-screen', 'tutorial-screen', 'pomodoro-screen', 'forum-screen',
     'piggy-bank-screen', 'music-screen', 'theater-screen', 'appearance-settings-screen',
-    'biekan-app'
+    'biekan-app', ...FREE_HOME_PLACEHOLDER_IDS
 ];
 const FREE_HOME_DOCK = ['day-mode-btn', 'night-mode-btn', 'storage-analysis-screen', 'magic-room-screen'];
 const FREE_WIDGETS = {
@@ -41,7 +47,7 @@ function freeHomeInitialLayout() {
 }
 
 function freeHomeValidLayout(layout) {
-    if (!layout || !Array.isArray(layout.pages) || !layout.pages.length || layout.pages.length > 30) return false;
+    if (!layout || !Array.isArray(layout.pages) || !layout.pages.length || layout.pages.length > FREE_HOME_LAYOUT_LIMIT) return false;
     if (!Array.isArray(layout.dock) || layout.dock.some(id => !FREE_HOME_DOCK.includes(id))) return false;
     const ids = new Set();
     return layout.pages.every(page => {
@@ -89,19 +95,48 @@ function freeHomeData() {
             }
         }
     }
-    if (migrated) saveGlobalSettings(['freeHomeLayout']);
+    const addedPlaceholders = freeHomeAddMissingPlaceholders(db.freeHomeLayout);
+    if (migrated || addedPlaceholders) saveGlobalSettings(['freeHomeLayout']);
     return db.freeHomeLayout;
+}
+
+function freeHomeAddMissingPlaceholders(layout) {
+    const installed = new Set(layout.pages.flatMap(page => page.items.flatMap(item => {
+        if (item.type === 'app') return [item.appId];
+        return item.type === 'folder' ? item.apps : [];
+    })));
+    const missing = FREE_HOME_PLACEHOLDER_IDS.filter(id => !installed.has(id));
+    let added = false;
+    for (const appId of missing) {
+        let page = layout.pages.at(-1);
+        if (freeHomeUsed(page) >= 16) {
+            page = layout.pages.length >= FREE_HOME_MAX_PAGES
+                ? layout.pages.findLast(candidate => freeHomeUsed(candidate) < 16)
+                : null;
+            if (!page) {
+                if (layout.pages.length >= FREE_HOME_LAYOUT_LIMIT) break;
+                page = { id: freeHomeId(), items: [] };
+                layout.pages.push(page);
+            }
+        }
+        const cells = Array.from({ length: 4 }, () => Array(4).fill(false));
+        for (const item of page.items) freeHomeMarkArea(cells, item, item.row, item.col);
+        const app = { id: freeHomeId(), type: 'app', appId };
+        page.items.push({ ...app, ...freeHomeFirstSpace(cells, app) });
+        added = true;
+    }
+    return added;
 }
 
 function freeHomeWidgetSnapshot(widget, settings = {}) {
     const value = settings && typeof settings === 'object' ? settings : {};
-    if (widget === 'photo') return { ...value, image: value.image ?? db.homeWidgetSettings?.polaroidImage ?? 'https://i.postimg.cc/XvFDdTKY/Smart-Select-20251013-023208.jpg' };
+    if (widget === 'photo') return { ...value, image: resolveHomeImage(value.image ?? db.homeWidgetSettings?.polaroidImage ?? DEFAULT_HOME_PHOTO) };
     if (widget === 'ins') {
         const classic = db.insWidgetSettings || {};
         return {
             ...value,
-            avatar1: value.avatar1 ?? classic.avatar1 ?? 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg',
-            avatar2: value.avatar2 ?? classic.avatar2 ?? 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg',
+            avatar1: resolveHomeImage(value.avatar1 ?? classic.avatar1 ?? DEFAULT_INS_AVATAR1),
+            avatar2: resolveHomeImage(value.avatar2 ?? classic.avatar2 ?? DEFAULT_INS_AVATAR2),
             bubble1: value.bubble1 ?? classic.bubble1 ?? 'love u.',
             bubble2: value.bubble2 ?? classic.bubble2 ?? 'miss u.'
         };
@@ -266,7 +301,7 @@ function freeHomeAppName(id) {
 }
 
 function freeHomeIcon(id) {
-    return (db.customIcons && db.customIcons[id]) || defaultIcons[id]?.url || '';
+    return resolveHomeImage(db.customIcons?.[id]) || defaultIcons[id]?.url || '';
 }
 
 function freeHomeClassicWidget(item) {
@@ -1105,7 +1140,7 @@ function freeHomeOpenPages() {
             }; row.append(remove); sheet.append(row);
         });
         freeHomeSheetButton(sheet, '＋ 添加页面', () => {
-            if (layout.pages.length >= 30) { showToast('最多可添加 30 页'); return; }
+            if (layout.pages.length >= FREE_HOME_MAX_PAGES) { showToast(`最多可添加 ${FREE_HOME_MAX_PAGES} 页`); return; }
             layout.pages.push({ id: freeHomeId(), items: [] });
             freeHomePage = layout.pages.length - 1; freeHomeSave(); renderFreeHomeScreen(); freeHomeOpenPages();
         });
@@ -1230,24 +1265,16 @@ function freeHomeOpenCreateFolder() {
 }
 
 function freeHomeOpenApp(appId) {
+    if (appId === 'read-together-app' || appId === 'couple-space-app') return switchScreen(appId);
     if (appId === 'biekan-app') { if (window.McpManager) window.McpManager.open(); return; }
     if (appId === 'piggy-bank-screen') { switchScreen(appId); return; }
-    if (appId === 'diary-screen') { showToast('该应用正在开发中，敬请期待！'); return; }
+    if (FREE_HOME_PLACEHOLDER_IDS.includes(appId) || appId === 'diary-screen') {
+        showToast('该应用正在开发中，敬请期待！');
+        return;
+    }
     if (appId === 'world-book-screen') renderWorldBookList();
     if (appId === 'customize-screen') renderCustomizeForm();
-    if (appId === 'tutorial-screen') {
-        renderTutorialContent();
-        const bgToastEl = document.getElementById('setting-bg-toast-enabled');
-        if (bgToastEl) {
-            bgToastEl.checked = db.globalToastEnabled !== false;
-            bgToastEl.onchange = async e => {
-                db.globalToastEnabled = e.target.checked;
-                await saveData();
-                showToast(e.target.checked ? '已开启全局消息弹窗' : '已关闭全局消息弹窗');
-            };
-        }
-    }
-    switchScreen(appId);
+    return switchScreen(appId);
 }
 
 function freeHomeCommitMove(id, targetId, targetPageIndex, intent = 'append', after = false) {

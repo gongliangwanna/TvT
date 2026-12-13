@@ -20,50 +20,68 @@ const colorThemes = {
     },
     'white_yellow': {
         name: '白/黄',
+        nightSent: 'warning-bg',
         received: {bg: 'rgba(255,255,255,0.9)', text: '#6D6D6D'},
         sent: {bg: 'rgba(249,237,105,0.9)', text: '#8B7E4B'}
     },
     'white_green': {
         name: '白/绿',
+        nightSent: 'success-bg',
         received: {bg: 'rgba(255,255,255,0.9)', text: '#6D6D6D'},
         sent: {bg: 'rgba(188,238,188,0.9)', text: '#4F784F'}
     },
     'white_purple': {
         name: '白/紫',
+        nightSent: 'violet-bg',
         received: {bg: 'rgba(255,255,255,0.9)', text: '#6D6D6D'},
         sent: {bg: 'rgba(185,190,240,0.9)', text: '#6C5B7B'}
     },
     'black_red': {
         name: '黑/红',
+        nightSent: 'danger-bg',
         received: {bg: 'rgba(30,30,30,0.85)', text: '#E0E0E0'},
         sent: {bg: 'rgb(226,62,87,0.9)', text: '#fff'}
     },
     'black_green': {
         name: '黑/绿',
+        nightSent: 'success-bg',
         received: {bg: 'rgba(30,30,30,0.85)', text: '#E0E0E0'},
         sent: {bg: 'rgba(119,221,119,0.9)', text: '#2E5C2E'}
     },
     'black_white': {
         name: '黑/白',
+        nightSent: 'overlay',
         received: {bg: 'rgba(30,30,30,0.85)', text: '#E0E0E0'},
         sent: {bg: 'rgba(245,245,245,0.9)', text: '#333'}
     },
     'white_black': {
         name: '白/黑',
+        nightSent: 'input',
         received: {bg: 'rgba(255,255,255,0.9)', text: '#6D6D6D'},
         sent: {bg: 'rgba(50,50,50,0.85)', text: '#F5F5F5'}
     },
     'yellow_purple': {
         name: '黄/紫',
+        nightReceived: 'warning-bg',
+        nightSent: 'violet-bg',
         received: {bg: 'rgba(255,250,205,0.9)', text: '#8B7E4B'},
         sent: {bg: 'rgba(185,190,240,0.9)', text: '#6C5B7B'}
     },
     'pink_blue': {
         name: '粉/蓝',
+        nightReceived: 'pink-bg',
         received: {bg: 'rgba(255,231,240,0.9)', text: '#7C6770'},
         sent: {bg: 'rgba(173,216,230,0.9)', text: '#4A6F8A'}
     },
 };
+
+function applyBuiltInBubbleColors(bubble, theme, side) {
+    theme ||= colorThemes.white_pink;
+    const colors = theme[side];
+    const surface = (side === 'sent' ? theme.nightSent : theme.nightReceived) || `chat-${side}`;
+    bubble.style.backgroundColor = `var(--ovo-night-${surface}, ${colors.bg})`;
+    bubble.style.color = `var(--ovo-night-text, ${colors.text})`;
+}
 
 const defaultWidgetSettings = {
     centralCircleImage: 'https://i.postimg.cc/mD83gR29/avatar-1.jpg',
@@ -73,26 +91,55 @@ const defaultWidgetSettings = {
     bottomRight: { emoji: '🥛', text: '.☘︎ ˖+×+.' }
 };
 
+const HOME_PLACEHOLDER_APPS = {
+    'couple-space-app': { name: '情侣空间', url: './assets/home-icons/couple-space.png' },
+    'read-together-app': { name: '一起读', url: './assets/home-icons/read-together.png' },
+    'watch-together-app': { name: '一起看', url: './assets/home-icons/watch-together.png' },
+    'script-app': { name: '剧本', url: './assets/home-icons/alternate-movie-ghost.png' },
+    'arcade-app': { name: '游戏厅', url: './assets/home-icons/alternate-double-hearts.png' },
+    'observatory-app': { name: '观星台', url: './assets/home-icons/alternate-curious-rabbit.png' }
+};
+
+const legacyHomeImageUrls = new Map();
+
+function builtInHomeImage(originalPath) {
+    const filename = originalPath.slice(originalPath.lastIndexOf('/') + 1);
+    const localUrl = `./assets/home-icons/${filename}`;
+    legacyHomeImageUrls.set(`https://i.postimg.cc/${originalPath}`, localUrl);
+    return localUrl;
+}
+
+function resolveHomeImage(url) {
+    return legacyHomeImageUrls.get(url) ?? url;
+}
+
+const DEFAULT_INS_AVATAR1 = builtInHomeImage('Y96LPskq/o-o-2.jpg');
+const DEFAULT_INS_AVATAR2 = builtInHomeImage('GtbTnxhP/o-o-1.jpg');
+const DEFAULT_HOME_PHOTO = builtInHomeImage('XvFDdTKY/Smart-Select-20251013-023208.jpg');
+const DEFAULT_WALLPAPER_URL = builtInHomeImage('W4Z9R9x4/ins-1.jpg');
+
 const defaultIcons = {
-    'chat-list-screen': {name: '404', url: 'https://i.postimg.cc/VvQB8dQT/chan-143.png'},
-    'api-settings-screen': {name: 'api', url: 'https://i.postimg.cc/mr45mv5b/png-(103).png'},
-    'wallpaper-screen': {name: '壁纸', url: 'https://i.postimg.cc/3wqFttL3/chan-90.png'},
-    'world-book-screen': {name: '世界书', url: 'https://i.postimg.cc/prCWkrKT/chan-74.png'},
-    'customize-screen': {name: '自定义', url: 'https://i.postimg.cc/vZVdC7gt/chan-133.png'},
-    'font-settings-screen': {name: '字体', url: 'https://i.postimg.cc/FzVtC0x4/chan-21.png'},
-    'tutorial-screen': {name: '教程', url: 'https://i.postimg.cc/6QgNzCFf/chan-118.png'},
-    'day-mode-btn': {name: '白昼模式', url: 'https://i.postimg.cc/Jz0tYqnT/chan-145.png'},
-    'night-mode-btn': {name: '夜间模式', url: 'https://i.postimg.cc/htYvkdQK/chan-146.png'},
-    'forum-screen': {name: '论坛', url: 'https://i.postimg.cc/fyPVBZf1/1758451183605.png'},
-    'music-screen': {name: '音乐', url: 'https://i.postimg.cc/ydd65txK/1758451018266.png'},
-    'diary-screen': {name: '日记本', url: 'https://i.postimg.cc/bJBLzmFH/chan-70.png'},
-    'piggy-bank-screen': {name: '存钱罐', url: 'https://i.postimg.cc/3RmWRRtS/chan-18.png'},
-    'pomodoro-screen': {name: '番茄钟', url: 'https://i.postimg.cc/PrYGRDPF/chan-76.png'},
-    'storage-analysis-screen': {name: '存储分析', url: 'https://i.postimg.cc/J0F3Lt0T/chan-107.png'},
-    'magic-room-screen': {name: '魔法屋', url: 'https://i.postimg.cc/hPCcZG3v/png-(143).png'},
-    'appearance-settings-screen': {name: '外观设置', url: 'https://i.postimg.cc/KcgT1wzQ/DF424409FC54EDFF74D78ECB1311E1D7.png'},
-    'theater-screen': {name: '小剧场', url: 'https://i.postimg.cc/t4gXjG8P/7632D362A35EC703E7A81F6FF0F8AE34.png'},
-    'biekan-app': {name: 'MCP', url: 'https://i.postimg.cc/5y6G7fn4/5A615115038157EA857BB5D4D8E54EC7.png'}
+    'chat-list-screen': {name: '404', url: builtInHomeImage('VvQB8dQT/chan-143.png')},
+    'api-settings-screen': {name: 'api', url: builtInHomeImage('mr45mv5b/png-(103).png')},
+    'wallpaper-screen': {name: '壁纸', url: builtInHomeImage('3wqFttL3/chan-90.png')},
+    'world-book-screen': {name: '世界书', url: builtInHomeImage('prCWkrKT/chan-74.png')},
+    'customize-screen': {name: '自定义', url: builtInHomeImage('vZVdC7gt/chan-133.png')},
+    'font-settings-screen': {name: '字体', url: builtInHomeImage('FzVtC0x4/chan-21.png')},
+    'tutorial-screen': {name: '教程', url: builtInHomeImage('6QgNzCFf/chan-118.png')},
+    'day-mode-btn': {name: '白昼模式', url: builtInHomeImage('Jz0tYqnT/chan-145.png')},
+    'night-mode-btn': {name: '夜间模式', url: builtInHomeImage('htYvkdQK/chan-146.png')},
+    'forum-screen': {name: '论坛', url: builtInHomeImage('fyPVBZf1/1758451183605.png')},
+    'read-together-app': {name: '一起读', url: './assets/home-icons/read-together.png'},
+    'music-screen': {name: '音乐', url: builtInHomeImage('ydd65txK/1758451018266.png')},
+    'diary-screen': {name: '日记本', url: builtInHomeImage('bJBLzmFH/chan-70.png')},
+    'piggy-bank-screen': {name: '存钱罐', url: builtInHomeImage('3RmWRRtS/chan-18.png')},
+    'pomodoro-screen': {name: '番茄钟', url: builtInHomeImage('PrYGRDPF/chan-76.png')},
+    'storage-analysis-screen': {name: '存储分析', url: builtInHomeImage('J0F3Lt0T/chan-107.png')},
+    'magic-room-screen': {name: '魔法屋', url: builtInHomeImage('hPCcZG3v/png-(143).png')},
+    'appearance-settings-screen': {name: '外观设置', url: builtInHomeImage('KcgT1wzQ/DF424409FC54EDFF74D78ECB1311E1D7.png')},
+    'theater-screen': {name: '小剧场', url: builtInHomeImage('t4gXjG8P/7632D362A35EC703E7A81F6FF0F8AE34.png')},
+    'biekan-app': {name: 'MCP', url: builtInHomeImage('5y6G7fn4/5A615115038157EA857BB5D4D8E54EC7.png')},
+    ...HOME_PLACEHOLDER_APPS
 };
 
 const peekScreenApps = {
@@ -161,18 +208,18 @@ const DEFAULT_COT_PRESETS = [
 ];
 
 const globalSettingKeys = [
-    'apiSettings', 'summaryApiSettings', 'backgroundApiSettings', 'supplementPersonaApiSettings', 'peekApiSettings', 'vectorApiSettings', 'apiNodes', 'apiNodeRoutes', 'imageRecognitionEnabled', 'imageRecognitionApiSettings', 'stickerRecognitionApiSettings', 'wallpaper', 'globalChatWallpaper', 'globalCallWallpaper', 'homeScreenMode', 'fontUrl', 'localFontName', 'customIcons', 'customAppNames', 'namePresets',
-    'apiPresets', 'summaryApiPresets', 'backgroundApiPresets', 'supplementPersonaApiPresets', 'peekApiPresets', 'vectorApiPresets', 'imageRecognitionApiPresets', 'stickerRecognitionApiPresets', 'bubbleCssPresets', 'chatAppearancePresets', 'myPersonaPresets', 'globalCss',
+    'apiSettings', 'summaryApiSettings', 'backgroundApiSettings', 'supplementPersonaApiSettings', 'peekApiSettings', 'vectorApiSettings', 'apiNodes', 'apiNodeRoutes', 'imageRecognitionEnabled', 'imageRecognitionApiSettings', 'stickerRecognitionApiSettings', 'wallpaper', 'globalChatWallpaper', 'globalCallWallpaper', 'wallpaperAppearance', 'homeScreenMode', 'fontUrl', 'localFontName', 'customIcons', 'customAppNames', 'namePresets',
+    'apiPresets', 'summaryApiPresets', 'backgroundApiPresets', 'supplementPersonaApiPresets', 'peekApiPresets', 'vectorApiPresets', 'imageRecognitionApiPresets', 'stickerRecognitionApiPresets', 'bubbleCssPresets', 'chatAppearancePresets', 'beautyRoomPresets', 'myPersonaPresets', 'globalCss',
     'globalCssPresets', 'fontPresets', 'homeSignature', 'forumPosts', 'forumBindings', 'forumUserProfile', 'forumSettings', 'forumApiSettings', 'forumMessages', 'forumStrangerProfiles', 'forumFriendRequests', 'forumPendingRequestFromUser', 'forumAltAccounts', 'forumActiveAccountId', 'forumAccountStates', 'forumRelationships', 'forumKnowledge', 'forumSocialEdges', 'forumStoryThreads', 'forumEvents', 'forumNotifications', 'forumDrafts', 'forumSchemaVersion', 'pomodoroTasks', 'pomodoroSettings', 'pomodoroRecords', 'pomodoroActiveSession', 'insWidgetSettings', 'homeWidgetSettings',
-    'chatFolders', 'moments', 'fontSizeScale', 'activePersonaId', 'moreProfileCardBg', 'statusBarPresets', 'regexFilterPresets', 'themeSettings', 'themePresets', 'savedKeyboardHeight', 'chatKeyboardSettings',
+    'chatFolders', 'moments', 'characterRelationships', 'fontSizeScale', 'activePersonaId', 'momentsPersonaId', 'moreProfileCardBg', 'statusBarPresets', 'regexFilterPresets', 'themeSettings', 'themePresets', 'savedKeyboardHeight', 'chatKeyboardSettings',
     'globalSendSound', 'globalReceiveSound', 'globalMessageSentSound', 'globalIncomingCallSound', 'multiMsgSoundEnabled', 'soundPresets', 'galleryPresets', 'iconPresets', 'homeWidgetPresets', 'widgetWallpaperPresets', 'voicePresets', 'fontBuffer',
     'cotSettings', 'cotPresets', 'hasSeenVideoCallDisclaimer', 'hasSeenVideoCallAvatarHint',
-    'favorites', 'piggyBank',
+    'favorites', 'piggyBank', 'worldBookCollections', 'worldBookGroups', 'worldBookCategoryOrder',
     'theaterScenarios', 'theaterPromptPresets',
     'theaterHtmlScenarios', 'theaterHtmlPromptPresets', 'theaterMode',
     'theaterApiSettings', 'theaterFontSize', 'theaterFontPreset',
     'novelAiSettings', 'novelAiPresets', 'novelAiStudioWorks', 'gptImageSettings', 'gptImagePresets',
-    'googleImageSettings', 'stabilityImageSettings', 'activeImageProvider',
+    'googleImageSettings', 'stabilityImageSettings', 'activeImageProvider', 'imageProviderOrder',
     'imageAtmosphereGroups', 'activeImageAtmosphereId', 'novelAiVibeSettings', 'novelAiPreciseReferenceSettings',
     'avatarRecognitionDetailLevel', 'autoCompressImage', 'imageGenTimeout',
     'phoneControlRecycleBin', 'nodeTemplates', 'nodeSummaryText', 'memoryTableTemplates', 'vectorMemoryTemplates',
@@ -185,6 +232,137 @@ if (typeof window !== 'undefined') window.globalSettingKeysForBackup = globalSet
 
 const appVersion = "6.9.6";
 const updateLog = [
+    {
+        version: "6.9.6",
+        date: "2026-12-13",
+        revision: "2026-12-13.1",
+        notes: [
+            "## 补充更新",
+            "**减少表情包占用的 Token。** Token 是模型计算用量的单位。发动态时，只有开启表情包描述才会把描述发给模型。",
+            "**修复大 GIF 动图作壁纸时打开应用就闪退的问题。** 如果仍然打不开，请用原来的设备和浏览器重置主屏幕壁纸。https://wq70.github.io//xinOVO/wallpaper-recovery.html",
+            "**修复「一起听」播放失败的问题。** 开启双语模式后，一起听时也能查看聊天译文。",
+            "**修复「一起听」头像被挤扁的问题。**",
+            "**悬浮歌词可以调字号了。** 拖动歌词旁的调节按钮，或在歌词设置里输入字号。",
+            "**双行歌词可以显示翻译。** 开启「双行歌词」后，第二行可选下一句歌词或当前这句的译文。",
+            "**美化室支持直接点选改色。** 在预览里点选想改的地方就能调色，拖动壁纸和装饰也更顺手。",
+            "**修复聊天设置的返回按钮。** 扩大了可点击范围，返回时也会检查设置是否有改动。",
+            "**通话记录可以回听了。** 新通话会自动在本机保存已生成的角色语音。旧记录没有原声时，点台词会用当前音色朗读，可能消耗语音额度。",
+            "**修复视频通话和语音通话的回复问题。** 回复超时后，可以点头像重试。",
+            "**消息长按菜单可以切换新旧版。** 在「消息长按菜单样式」里选择喜欢的版本。"
+        ]
+    },
+    {
+        version: "6.9.6",
+        date: "2026-12-10",
+        revision: "2026-12-10.2",
+        notes: [
+            "## 补充更新",
+            "**修复思维链预设保存问题。** 旧预设的条目可以正常编辑保存，切换场景参数后会自动保存。思维链预设用来设置模型在不同聊天场景里怎样思考和组织回复。",
+            "**优化 Token 用量面板。** Token 是模型计算用量的单位。现在可以查看带入了多少条消息、多少张图片，以及各项文字内容的用量占比。估算值仅供参考，实际用量以模型服务返回的数据为准。",
+            "**修复提示词带图问题。** 引用聊天记录或收藏时，符合发送条件的图片会作为附件带上，避免图片数据混进发给模型的文字里。",
+            "**支持发送历史照片原图。** 没有文字描述的历史照片，在模型支持识图且设置允许发送图片时，可以按原图发送。已有描述的照片优先使用文字描述。",
+            "**修复「一起听」邀请格式跑偏的问题。** 能识别更多格式的邀请并显示为邀请卡片，也会清理误混进聊天里的指令文字。",
+            "**修复头像挂件预览变形。** 不同比例的头像会按固定尺寸显示，避免把预览撑变形。",
+            "**「一起听」支持在聊天中控制播放。** 可以请角色暂停、继续播放、切到上一首或下一首，也可以直接点名换一首歌。",
+            "**生成人脉时可以自己填人数，也可以随机选人数。** 还能填写补充要求。开始生成后可以先去其他页面，完成后会在应用里提示，回到角色关系页就能查看、修改并挑选要保存的人物。",
+            "**桌面自带图片改为随网页一起加载。** 原有的默认应用图标、壁纸和小组件图片都保留，改用项目里自带的图片文件。",
+            "**优化状态栏历史的暗色显示。** 调整了背景变暗和模糊的效果，历史面板的按钮和文字在暗色模式下更容易看清。"
+        ]
+    },
+    {
+        version: "6.9.6",
+        date: "2026-12-10",
+        revision: "2026-12-10.1",
+        notes: [
+            "## 世界书",
+            "**世界书整体重做成「分类（分组）→ 世界书 → 条目」三级。** 先在书架找分类，再点开一本书看条目。",
+            "**分类可以单独管理。** 可以新建、改名、上移下移、折叠、导入和导出，也能随机查看组内一本书。移除分类时，里面的书会移到「未分组」。",
+            "**每本书可以设置作者和封面。** 封面可以上传、预览、更换或恢复默认。",
+            "**整本书可以管理。** 可以改名、换分类、调整组内顺序、整本启用或停用、导入到本书、导出或删除。移书时，原有聊天绑定会跟着保留。",
+            "**书架和书内都能查找。** 书架能搜分组、书名和条目。书内可以按常驻、关键词触发、全局或已停用筛选。",
+            "**条目可以展开预览、单独阅读全文、放大编辑。** 编辑时可设标签、关键词、全局生效和插入位置。",
+            "**条目可以批量管理。** 可以全选当前筛选结果，再批量启用、停用、移动、导出或删除。移动条目会保留聊天绑定。",
+            "**世界书导入流程重做。** 支持纯文本、Word 文档和 JSON（用来保存结构化资料的文件），兼容常见的酒馆世界书及角色卡里的世界书。可以导入成新书、导入指定分类，或并入已有的书。",
+            "**导入会先提示结果和兼容问题。** 确认前可看到有几本书、多少条内容。并入已有书时会跳过完全相同的条目。无法照搬的触发规则会保留原资料，并先停用对应条目。",
+            "**导出可以选范围。** 可以导出整个分类、整本书或只导出勾选条目。重新导入时能恢复导出文件里的书和分组资料。",
+            "**条目顺序可细调。** 插入位置有前、中、后。单聊和通话中，同一位置的条目可以按排序值排列。",
+            "## 头像框、壁纸和界面",
+            "**新增 112 款内置头像框。** 有动态款和静态款，可以先试戴，再戴上、更换或卸下。",
+            "**私聊双方可以分别戴头像框。** 在聊天设置里，角色头像和自己的头像各有入口，保存后会显示在当前私聊的消息头像上。",
+            "**动态头像框可以跟着人设走。** 在动态页点头像可以换框。不同人设分别保存，大小可调到原来的 60%～150%，也能恢复默认。",
+            "**壁纸可以裁剪。** 主屏幕、聊天、通话分别设置。可以看原图或放大预览，拖动、缩放、裁剪后再应用。",
+            "**新增聊天「美化室」。** 可以预览浅色和深色效果，调气泡、标题栏、输入框、壁纸和装饰。支持从图片取色、调整装饰前后层，也可以单独取用另一套方案的部件。",
+            "**聊天图片可以直接拿去美化。** 长按图片可以把它带进美化室，用作壁纸、装饰或配色来源。美化方案可以另存、导入和导出。",
+            "**转账卡片改版。** 金额、备注和状态重新排版，收款或退回后会显示对应的结果卡。",
+            "**更多页面适配夜间外观。** 聊天、世界书、动态、论坛、通话、弹窗和各类设置的深色显示都做了调整。",
+            "**多个设置页面增加搜索和放大编辑。** 聊天设置、主屏美化、状态栏预设、聊天美化预设可以搜索。角色人设、群成员人设和长篇设定可以放大编辑。",
+            "## 动态",
+            "**重做动态首页。** 背景、头像、名字和个性签名放在顶部。点背景可以选本地图片或填图片网址，点头像可以切换动态人设。",
+            "**重做发动态窗口。** 点右上角相机发布。图片、表情包和用文字描述的图片可以混着放，一条最多 9 项。没写完可以留下草稿，下次接着写。",
+            "**重新做了「谁可以看」。** 默认仅自己可见。可以按角色选，也可以直接用聊天分组，再排除个别角色。",
+            "**评论移到动态下面。** 可以直接写评论、回复某一条评论，点赞名单和评论也在动态下方显示。",
+            "**可以选择什么时候请角色评论。** 可以发完就请可见角色评论，或发完后从某条动态的「··」菜单手动叫角色来评论。",
+            "**每个角色可以单独设置是否回复评论。** 每轮最多接一条，角色收到其他角色的回复后，系统不会自动再开一轮。",
+            "**角色主动发动态重新接到了私聊。** 开启后，角色可以在回复时发文字、表情包、图片或语音。也开启文件互发时，还可以发可下载的附件。",
+            "**批量删除移到了首页。** 点顶部「··」进入管理，可以勾选或全选自己的动态，然后统一删除。",
+            "**旧功能入口有删减。** 新版页面撤下了 24 小时动态、动态消息、观看详情、动态记忆管理和全局动态能力设置。",
+            "## 聊天、角色和群聊",
+            "**有单独的线下剧情界面。** 开启「线下单独显示」后，线上和线下分别看消息、写草稿。开启线下剧情时可以自动切过去。",
+            "**线下剧情可以设回复字数。** 最少和最多可分别填写。剧情收纳后，点聊天里的收纳提示能回看那段记录。",
+            "**新增旁白模式。** 动作和场景居中，台词单独进气泡，也可以选第三人称。",
+            "**角色人脉改成独立页面。** 可以看关系网、按关系筛选、手动添人、关联已有角色，或一键生成后挑选保存。",
+            "**人脉变化可以查看和撤销。** 授权后，角色可以随剧情添加人脉、改变关系、写寄语或断交。断交后仍能查看原记录。",
+            "**角色可以主动邀请进群。** 可以新建群，也可以邀请加入已有的群。收到卡片后可以接受或拒绝。",
+            "**群成员编辑窗口改版。** 头像、群昵称、真名、人设、被拍后缀和单独的模型连接设置集中在一个窗口。移出成员会先确认。",
+            "**私聊可以互发文件。** 一次能发多份，角色可以读支持的文本和文档，也能新发文件或回传修改版。",
+            "**角色可以转发聊天记录。** 开启权限后，角色可以把和第三人的一段对话转发成卡片，点开看详细消息。",
+            "**单聊和群聊可以投票。** 有普通投票和默契问答，群聊还支持匿名投票和群内颁奖。角色主动发起有单独的开关。",
+            "**聊天可以分享真实地点。** 可以用手机定位，也可以按剧情查公开场所。卡片上能看到查询进度，失败可重查，查到后能复制地址或打开地图。查地图的来源可以排序。",
+            "**角色可以给消息加表情。** 授权后会在正常回复时表态。长按消息也可以打开表情和消息操作。",
+            "**角色可以收藏收到的表情包。** 收藏后能在后续聊天中再发，聊天设置里可以查看角色的收藏。",
+            "**表情包新增 JSON 导入。** 在「从文档导入」里可以混选 JSON、纯文本、Word 文档和 ZIP 压缩包。先预览，确认前能移除不要的表情，再填分组导入。相同图片地址在同一批会去重。",
+            "**私聊消息可以朗读。** 配好角色语音后，长按文字消息点「朗读」，可以暂停和继续。",
+            "**长按聊天列表可以复制角色。** 会另存一个有独立名字的角色副本。",
+            "**手动改备注可以通知角色。** 开启并填好双方姓名后，备注变化会在聊天里留旁白。拍一拍、提醒等有明确姓名的事件也调整了称呼。",
+            "**自己和角色的时区更好设置。** 可以选常用城市、输入自定义时区，也能看到两边相差多久。",
+            "**批量改绑人设时可以先核对。** 会显示哪些聊天已有绑定，以及继续保存会把哪些人设换掉。",
+            "**状态栏历史可以收藏和修改。** 能只看收藏，也能单独改一条过去的状态栏。",
+            "**重说和恢复旧回复适配了新消息类型。** 文件、投票、邀请、转发等卡片会跟对应的回复版本走。",
+            "**互动消息编辑窗口调整。** 示例、外部资源和模板导入导出放在各自的窗口。导出时可以选是否带上互动进度。",
+            "## 音乐、情侣空间和阅读",
+            "**音乐播放器改版。** 可以选择长条小窗或唱片小窗，回到聊天时也能控制播放。",
+            "**新增悬浮歌词和样式设置。** 可以调歌词字体、颜色和单双行显示，也可导入字体。歌词可以手动调快慢，翻走后可一键回到当前句。",
+            "**音乐搜索扩充。** 可以按歌名、歌词、歌手、专辑或歌单搜，进歌单后还能在里面搜歌。",
+            "**音乐导入扩充。** 可以导入 Spotify（音乐平台）的公开歌单，也能一起导入本地歌曲、歌词和封面。公开歌单可先预览再确认。",
+            "**私聊可以发歌曲卡和一起听邀请。** 角色可以主动发邀请，收到后能加入或跳过，加入后可以边听边聊这首歌。",
+            "**新增「情侣空间」（待完善）。**",
+            "**「一起读」改进批量导入。** 两个网上仓库已经有书架和阅读页面。本地多了选择多份文件、逐份检查、按检查结果勾选入架，失败的项目可以单独重试。",
+            "**番茄钟的任务窗口调整。** 创建和编辑任务时，正计时、倒计时、自定义时长和陪伴角色集中设置，填错会在窗口内提示。",
+            "## 生图、模型和回复",
+            "**生图可以同时开启多家服务，并排列优先顺序。** 按顺序试，失败或超时就换下一家，成功后停止。超时按每家服务单独计算。",
+            "**多家生图服务也接到了通话和重新生图。** 使用人物参考图时，会检查当前服务是否支持，重出图时继续按对应的人物参考处理。",
+            "**模型连接增加搜索和测试。** 可以搜索拉取到的模型，填一段测试文字实际发一次，看回复或原始报错。测试可能计入服务额度。",
+            "**角色模型分配流程改进。** 可以筛选角色、批量分配，保存前能看影响范围，也可以选保留还是覆盖已有绑定。不同连接可分别设置生成参数或沿用主设置。",
+            "**思维链设置改版。** 这里管模型怎么思考、怎么组织回复。可以按私聊、群聊、线下、通话等场景设置，查找、分组和锁定预设条目。",
+            "**思考程度和回复开头的兼容处理更细。** 可以选由模型决定、尽量少思考，或使用快速回复。不兼容时可改用默认设置、用文字规则代替，或由自己选择。",
+            "**可以导入酒馆的提示词预设。** 「魔法屋」和思维链预设都能读取。魔法屋同时改成「系统提示词」「运行与通知」两页，切页会保留未保存的内容。**「互通酒馆」仍未开放。**",
+            "**日记可以生成后自动收藏。** 自动总结失败会保留失败范围，方便手动重试。记忆表也增加了重复更新和保存失败的处理。",
+            "**手动请求失败后的重试改了。** 刷新或重开网页时，不会擅自再发一次之前中断的手动回复。",
+            "## 后台、通知、备份和清理",
+            "**服务器可以在关网页后接着回复。** 需要先连接受邀公共服务或自建服务，再选角色。服务器确认接单后可以关页，回来会同步这轮回复。",
+            "**后台也能接手定时消息。** 已配置的自动消息、追发、到点提醒可同步到服务器。支持的文件、地点和表情包结果会在重开聊天后同步。",
+            "**后台推送和本机通知可以分别开关和测试。** 配好后台推送后，可以从通知点进原会话。",
+            "**通知可以按会话定制。** 能改标题、图标、正文是否显示、同会话如何合并，也能设免打扰时间。保存前可以预览单条、连续多条或不同会话同时来消息的样子。",
+            "**新增自建服务器备份。** 可直接备份，也能用密码或密钥文件加密。历史备份支持查看、下载、恢复、标记保留和删除。",
+            "**自动备份可以设间隔和保留范围。** 可选择保留最近几份、最近几天或全部保留。恢复前也可以先下载当前设备的完整备份。",
+            "**分类导入导出能细选聊天内容。** 角色和群聊可以选完整会话、仅资料或仅消息。只导入消息时会更新已有的对应会话。",
+            "**清理可以按类别、按具体项目选。** 世界书、聊天、表情包、收藏、论坛和小剧场可以先搜索、勾选、查看范围，再确认清理。",
+            "**可以单独清理某些会话里的本地聊天图片。** 聊天文字、外链图片、头像和相册仍会保留。清理前会显示大致能腾出多少空间。",
+            "**存储占用可以在圆环图和条形图之间切换。** 可以看各类资料分别占多少空间。",
+            "**拉取最新文件改成先下载、再刷新。** 下载时可取消等待。点刷新前会尝试先保存聊天、角色和设置。",
+            "**教程和更新日志可以搜索。** 教程可以搜小节，更新日志可以搜功能名、版本或日期。"
+        ]
+    },
     {
         version: "6.9.6",
         date: "2026-11-04",
@@ -883,7 +1061,7 @@ notes: [
 var db = {
     characters: [],
     groups: [],
-    bilingualSettings: { display: 'click', scopes: { moments: true, peek: true, journal: true, forum: true, battery: true, pomodoro: true, theater: true, friendRequest: true } },
+    bilingualSettings: { display: 'click', scopes: { peek: true, journal: true, forum: true, battery: true, pomodoro: true, theater: true, friendRequest: true } },
     bilingualTranslations: {},
     apiSettings: {},
     summaryApiSettings: {},
@@ -893,9 +1071,10 @@ var db = {
     vectorApiSettings: {},
     apiNodes: [],
     apiNodeRoutes: {},
-    wallpaper: 'https://i.postimg.cc/W4Z9R9x4/ins-1.jpg',
+    wallpaper: DEFAULT_WALLPAPER_URL,
     globalChatWallpaper: '',
     globalCallWallpaper: '',
+    wallpaperAppearance: {},
     myStickers: [],
     homeScreenMode: 'night',
     worldBooks: [],
@@ -911,6 +1090,7 @@ var db = {
     vectorApiPresets: [],
     bubbleCssPresets: [],
     chatAppearancePresets: [],
+    beautyRoomPresets: [],
     myPersonaPresets: [],
     fontPresets: [],
     forumPosts: [],
@@ -944,9 +1124,9 @@ var db = {
         globalWorldBookIds: []
     },
     insWidgetSettings: {
-        avatar1: 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg',
+        avatar1: DEFAULT_INS_AVATAR1,
         bubble1: 'love u.',
-        avatar2: 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg',
+        avatar2: DEFAULT_INS_AVATAR2,
         bubble2: 'miss u.'
     },
     chatFolders: [],
@@ -955,6 +1135,7 @@ var db = {
     savedKeyboardHeight: null,
     chatKeyboardSettings: { enabled: false, automatic: true, extraOffset: 0, manualHeight: 300 },
     activePersonaId: null,
+    momentsPersonaId: null,
     moreProfileCardBg: 'https://i.postimg.cc/XvFDdTKY/Smart-Select-20251013-023208.jpg',
     statusBarPresets: [],
     regexFilterPresets: [],

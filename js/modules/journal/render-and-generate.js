@@ -39,7 +39,7 @@ function parseJournalResponse(rawContent) {
     return { title, content };
 }
 
-async function requestJournalSummary(apiConfig, summaryPrompt) {
+async function requestJournalSummary(apiConfig, summaryPrompt, requestMeta, images = []) {
     let { url, key, model, provider } = apiConfig || {};
     if (typeof isApiConfigReady === 'function' ? !isApiConfigReady(apiConfig) : (!url || !key || !model)) {
         throw new Error('API设置不完整。');
@@ -53,7 +53,7 @@ async function requestJournalSummary(apiConfig, summaryPrompt) {
 
     if (provider === 'gemini') {
         requestBody = {
-            contents: [{ role: 'user', parts: [{ text: summaryPrompt }] }],
+            contents: [{ role: 'user', parts: [{ text: summaryPrompt }, ...images.map(part => normalizeMultimodalPart(part, 'gemini'))] }],
             generationConfig: { temperature: 0.7 }
         };
         endpoint = `${url}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(selectedKey)}`;
@@ -61,14 +61,15 @@ async function requestJournalSummary(apiConfig, summaryPrompt) {
     } else {
         requestBody = {
             model,
-            messages: [{ role: 'user', content: summaryPrompt }],
+            messages: [{ role: 'user', content: images.length ? [{ type: 'text', text: summaryPrompt }, ...images] : summaryPrompt }],
             temperature: 0.7
         };
         endpoint = `${url}/v1/chat/completions`;
         headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${selectedKey}` };
     }
 
-    return fetchAiResponse(apiConfig, requestBody, headers, endpoint);
+    if (images.length) requestBody.__ovoOutboundHistoryImages = true;
+    return fetchAiResponse(apiConfig, requestBody, headers, endpoint, false, { requestMeta });
 }
 
 function renderJournalList(searchQuery = '') {
@@ -146,7 +147,7 @@ function renderJournalList(searchQuery = '') {
 
         let nodeTagHtml = '';
         if (journal.isNodeSummary) {
-            nodeTagHtml = `<span style="font-size: 10px; background: rgba(0,0,0,0.05); padding: 2px 6px; border-radius: 4px; color: #888; margin-left: 8px;">节点总结</span>`;
+            nodeTagHtml = `<span style="font-size: 10px; background: rgba(0,0,0,0.05); padding: 2px 6px; border-radius: 4px; color: var(--ovo-night-muted, #888); margin-left: 8px;">节点总结</span>`;
         }
 
         card.innerHTML = `
@@ -227,7 +228,9 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
             throw new Error("无效的消息范围。");
         }
 
-        const rangeSnapshot = chat.history.slice(startIndex, endIndex);
+        const node = nodeInfo?.nodeId && chat.nodes?.find(item => item.id === nodeInfo.nodeId);
+        const rangeSnapshot = chat.history.slice(startIndex, endIndex).filter(message =>
+            !node || window.OvoChatViews?.matchesNode(node, message) !== false);
         const rangeMessageIds = rangeSnapshot.map(message => message && message.id).filter(Boolean);
         const rangeMessageSignature = JSON.stringify(rangeSnapshot.map(message => ({
             id: message && message.id,
@@ -248,7 +251,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
         // 2. 【新增】精准剔除 thinking 消息
         // 你的 chat_ai.js 中生成的思考消息带有 isThinking: true 属性
         // 即使它们包含在上下文里，我们也在生成日记前把它们扔掉
-        messagesToSummarize = messagesToSummarize.filter(m => !m.isThinking);
+        messagesToSummarize = messagesToSummarize.filter(m => isOutboundHistoryMessage(m) && !m.isThinking);
 
         if (messagesToSummarize.length === 0) {
             throw new Error('所选范围内没有可用于总结的消息。');
@@ -261,6 +264,16 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
                m.content = m.content.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '');
             }
         });
+
+        // === 使用总结API（如果已配置）===
+        let apiConfig;
+        if (db.summaryApiSettings && db.summaryApiSettings.url && db.summaryApiSettings.key && db.summaryApiSettings.model) {
+            apiConfig = db.summaryApiSettings;
+        } else {
+            apiConfig = db.apiSettings;
+        }
+        apiConfig = typeof getApiConfigForFeature === 'function' ? getApiConfigForFeature('journal', apiConfig, chat) : apiConfig;
+        const historyContext = createOutboundHistoryContext(apiConfig);
 
         let worldBooksContent = '';
         let summaryPrompt = '';
@@ -283,10 +296,10 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
             // 群聊逻辑
             // 收集关联的 + 全局的世界书（去重）
             const associatedIds = chat.worldBookIds || [];
-            const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && !wb.disabled);
+            const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && isWorldBookEntryEnabled(wb));
             const globalIds = globalBooks.map(wb => wb.id);
             const allBookIds = [...new Set([...associatedIds, ...globalIds])];
-            const groupWorldBooks = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id)).filter(wb => wb && !wb.disabled);
+            const groupWorldBooks = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id)).filter(isWorldBookEntryEnabled);
             worldBooksContent = groupWorldBooks.map(wb => wb.content).join('\n\n');
 
             summaryPrompt = `你是一个群聊记录总结助手。请以完全客观的第三视角，对以下群聊记录进行精简总结。\n\n`;
@@ -328,7 +341,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
                         prefix = `\n[系统时间: ${timeStr}]\n`;
                     }
                     lastTime = currentTime;
-                    return `${prefix}${m.content}`;
+                    return `${prefix}${historyContext.messageText(m, { preserveContent: true })}`;
                 }).join('\n');
             })()}\n---`;
 
@@ -351,12 +364,12 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
             }
             let associatedIds = chat.worldBookIds || [];
             if (isOfflineNode) {
-                associatedIds = (chat.offlineWorldBookIds && chat.offlineWorldBookIds.length > 0) ? chat.offlineWorldBookIds : (chat.worldBookIds || []);
+                associatedIds = (chat.offlineWorldBookSelectionExplicit || chat.offlineWorldBookIds?.length) ? (chat.offlineWorldBookIds || []) : (chat.worldBookIds || []);
             }
-            const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && !wb.disabled);
+            const globalBooks = db.worldBooks.filter(wb => wb.isGlobal && isWorldBookEntryEnabled(wb));
             const globalIds = globalBooks.map(wb => wb.id);
             const allBookIds = [...new Set([...associatedIds, ...globalIds])];
-            const commonWorldBooks = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id)).filter(wb => wb && !wb.disabled);
+            const commonWorldBooks = allBookIds.map(id => db.worldBooks.find(wb => wb.id === id)).filter(isWorldBookEntryEnabled);
             worldBooksContent = commonWorldBooks.map(wb => wb.content).join('\n\n');
 
             // 2. 获取风格设置
@@ -401,7 +414,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
                         prefix = `\n[系统时间: ${timeStr}]\n`;
                     }
                     lastTime = currentTime;
-                    return `${prefix}${m.content}`;
+                    return `${prefix}${historyContext.messageText(m, { preserveContent: true })}`;
                 }).join('\n');
             })()}\n---`;
 
@@ -428,7 +441,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
 
                 // 如果是自定义风格，注入额外要求
                 if (styleSettings.mode === 'custom') {
-                    const customWorldBooks = (styleSettings.customWorldBookIds || []).map(id => db.worldBooks.find(wb => wb.id === id)).filter(wb => wb && !wb.disabled);
+                    const customWorldBooks = (styleSettings.customWorldBookIds || []).map(id => db.worldBooks.find(wb => wb.id === id)).filter(isWorldBookEntryEnabled);
                     const customStyleContent = customWorldBooks.map(wb => wb.content).join('\n\n');
                     
                     if (customStyleContent) {
@@ -450,23 +463,17 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
                         prefix = `\n[系统时间: ${timeStr}]\n`;
                     }
                     lastTime = currentTime;
-                    return `${prefix}${m.content}`;
+                    return `${prefix}${historyContext.messageText(m, { preserveContent: true })}`;
                 }).join('\n');
             })()}\n---`;
             }
         }
 
-        // === 使用总结API（如果已配置）===
-        let apiConfig;
-        if (db.summaryApiSettings && db.summaryApiSettings.url && db.summaryApiSettings.key && db.summaryApiSettings.model) {
-            apiConfig = db.summaryApiSettings;
-        } else {
-            apiConfig = db.apiSettings;
-        }
-        apiConfig = typeof getApiConfigForFeature === 'function' ? getApiConfigForFeature('journal', apiConfig, chat) : apiConfig;
-        
         if (journalAuthored) summaryPrompt += BilingualContent.prompt(chat, 'journal', '角色第一人称日记的标题和正文');
-        const rawContent = await requestJournalSummary(apiConfig, summaryPrompt);
+        const historyRequest = historyContext.finish(summaryPrompt);
+        const rawContent = await requestJournalSummary(apiConfig, historyRequest.content, {
+            chat, chatType: targetChatType, scope: 'journal', roundId: options.requestRoundId
+        }, historyRequest.images);
         const journalData = parseJournalResponse(rawContent);
 
         const newJournal = {
@@ -477,7 +484,7 @@ async function generateJournal(start, end, includeFavorited = false, silent = fa
             createdAt: Date.now(),
             chatId: targetChatId,
             chatType: targetChatType,
-            isFavorited: false,
+            isFavorited: targetChatType === 'private' && !nodeInfo && chat.journalAutoFavorite !== false,
             bilingualAuthored: journalAuthored
         };
 

@@ -68,6 +68,11 @@ function formatPeekContentForPrompt(entry) {
 }
 
 /** 角色掌控模式：生成「用户手机」状态摘要，供系统提示 <phone_control> 使用（不默认带聊天列表，需角色用 view-chat-list 主动查看） */
+function formatPhoneControlRevokePrompt(character) {
+    const userName = character.myName?.trim() || '用户';
+    return `【重要指令】${userName}正在申请撤销你查看和操控${userName}手机的权限。你必须明确选择 [同意关闭] 或 [拒绝关闭]，并根据人设在回复中表达态度和理由。`;
+}
+
 function formatUserPhoneStateForPrompt(character) {
     if (!character || !character.phoneControlEnabled) return '';
     const pad = (n) => (n < 10 ? '0' + n : '' + n);
@@ -113,7 +118,26 @@ function getAvailablePrivateStickers(character) {
     return db.myStickers.filter(s => groups.includes(s.group));
 }
 
-function getOnlineLogicRules(character, startIndex = 4) {
+function getUserFavoritePromptLines(character, historyContext) {
+    const allChats = character.awareFavoriteScope === 'all';
+    return (db.favorites || [])
+        .filter(entry => entry.favoriteBy === 'user' && (allChats || (entry.chatId === character.id && entry.chatType === 'private')))
+        .flatMap(entry => {
+            const chats = entry.chatType === 'group' ? db.groups : db.characters;
+            const original = entry.messageId && chats?.find(chat => chat.id === entry.chatId)?.history?.find(message => message.id === entry.messageId);
+            if (original && !isOutboundHistoryMessage(original)) return [];
+            const imageParts = original?.parts?.filter(part => part.type === 'image') || [];
+            const legacyImage = historyContext && getLegacyOutboundImage(entry);
+            if (legacyImage && original?.content === legacyImage.data) legacyImage.description ||= original.imageDescription;
+            const content = legacyImage ? historyContext.messageText({ parts: [legacyImage] }) : stripOutboundImageData(entry.content || '');
+            const imageText = historyContext && !legacyImage && imageParts.length ? ` ${historyContext.messageText({ parts: imageParts })}` : '';
+            const note = entry.note ? ` （用户寄语：${stripOutboundImageData(entry.note)}）` : '';
+            return [`- 内容：${content}${imageText}${note}`];
+        })
+        .join('\n');
+}
+
+function getOnlineLogicRules(character, startIndex = 4, roleStickerRound) {
     let rules = `${startIndex}. 我的消息中可能会出现特殊格式，请根据其内容和你的角色设定进行回应：
 - [${character.myName}发送的表情包：xxx]：我给你发送了一个名为xxx的网络聊天表情包/贴图。若后面附有画面描述，描述的是同一张表情包。请结合名字、画面和上下文理解我的情绪或意图并自然回应；这不是真实的物理照片，也不需要你真的发送图片。
 - [${character.myName}发来了一张图片：]：我给你发送了一张图片，你需要对图片内容做出回应。
@@ -190,6 +214,12 @@ b) [${character.realName}拒绝了${character.myName}的代付请求]\n`;
     rules += `${nextIndex}. 你的所有回复都必须直接是聊天内容，绝对不允许包含任何如[心理活动]、(动作)、*环境描写*等多余的、在括号或星号里的叙述性文本。\n`;
     nextIndex++;
 
+    const roleStickerRules = window.RoleStickerCollection?.rules(character, roleStickerRound);
+    if (roleStickerRules) {
+        rules += `${nextIndex}. ✨重要✨ **角色表情包收藏**\n${roleStickerRules}\n`;
+        nextIndex++;
+    }
+
     const availableStickers = getAvailablePrivateStickers(character);
     if (availableStickers.length > 0) {
         let stickerNames = '';
@@ -217,17 +247,12 @@ b) [${character.realName}拒绝了${character.myName}的代付请求]\n`;
     return rules;
 }
 
-function getOnlineOutputFormats(character, worldBooksBefore, worldBooksAfter) {
+function getOnlineOutputFormats(character, worldBooksBefore, worldBooksAfter, roleStickerRound) {
     let photoVideoFormat = '';
     
     // === 自动生图判断 ===
-    const gptEnabled = db.gptImageSettings && db.gptImageSettings.enabled && db.gptImageSettings.url && db.gptImageSettings.key;
-    const naiEnabled = db.novelAiSettings && db.novelAiSettings.enabled && (db.novelAiSettings.token || db.novelAiSettings.authMode === 'none');
-    const googleEnabled = db.googleImageSettings?.enabled && db.googleImageSettings?.key;
-    const stabilityEnabled = db.stabilityImageSettings?.enabled && db.stabilityImageSettings?.key;
-    const _imgEnabled = gptEnabled || naiEnabled || googleEnabled || stabilityEnabled;
-    const enabledMap = { gpt: gptEnabled, novelai: naiEnabled, google: googleEnabled, stability: stabilityEnabled };
-    const engine = enabledMap[db.activeImageProvider] ? db.activeImageProvider : (gptEnabled ? 'gpt' : naiEnabled ? 'novelai' : googleEnabled ? 'google' : 'stability');
+    const engine = getImageProviderOrder().find(isImageProviderConfigured);
+    const _imgEnabled = !!engine;
     const engineLabel = engine === 'novelai' ? 'NovelAI tag' : engine === 'gpt' ? 'DALL-E 描述' : engine === 'google' ? 'Gemini 图片描述' : 'Stability 提示词';
     
     if (character.useRealGallery && character.gallery && character.gallery.length > 0) {
@@ -305,7 +330,58 @@ t) 赠送亲属卡: [${character.realName}赠送亲属卡：额度{金额}元；
        outputFormats += window.InteractiveMessages.promptGuide();
    }
    
-   return outputFormats;
+    const roleStickerFormats = window.RoleStickerCollection?.formats(roleStickerRound);
+    if (roleStickerFormats) outputFormats += `\n${roleStickerFormats}`;
+    return outputFormats;
+}
+
+function getActiveOfflineChatNode(chat) {
+    const node = chat?.activeNodeId && chat.nodes?.find(entry => entry.id === chat.activeNodeId);
+    if (!node) return null;
+    const mode = node.customConfig?.baseMode || (node.type === 'offline' || (node.type === 'spinoff' && node.spinoffMode === 'offline') ? 'offline' : 'online');
+    return mode === 'offline' ? node : null;
+}
+
+function isChatNarrationEnabled(chat) {
+    return chat?.narrationSettings?.enabled === true && !getActiveOfflineChatNode(chat);
+}
+
+function getChatNarrationMode(chat) {
+    // 已有的旁白设置没有模式字段，沿用原来的面对面写法。
+    const settings = chat?.narrationSettings;
+    return !settings || settings.mode === 'online' ? 'online' : 'inPerson';
+}
+
+function applyChatNarrationPrompt(base, character) {
+    const online = getChatNarrationMode(character) === 'online';
+    if (!online) {
+        base = base
+            .replace('你正在一个名为“404”的线上聊天软件中扮演一个角色。', '按已有设定扮演角色。')
+            .replace(/^B\. 纯线上互动：这是一个完全虚拟的线上聊天。[^\n]*\n?/gm, '');
+    }
+    const compatibleBase = base
+        .replace(/^\d+\. 你的所有回复都必须直接是聊天内容，绝对不允许包含任何如\[心理活动\][^\n]*\n?/gm, '')
+        .replace(/^\s*[ab]\) (?:普通消息|双语模式下的普通消息)[^\n]*\n?/gm, '\n')
+        .replace(/^17\. \*\*对话节奏\*\*:[^\n]*\n?/gm, '')
+        .replace(/^你可以一次生成(?:多条|3-8条)短消息[，,][^\n]*\n?/gm, '');
+    const writing = online ? [
+        '双方正在不同地点用手机发消息。即使之前在同一场景，本轮也按线上聊天写。',
+        '每轮在实际发送的消息之间自然穿插简短旁白，只描写所扮演角色在手机那头正在做的事、动作、神态、心理活动或周围环境。',
+        '不要写双方直接接触，不要假定能看见或听见屏幕另一边的情况，也不要替另一方安排动作、想法或台词。',
+        '旁白仅供阅读，不算发出的消息。对白只写实际发送的消息，不把动作或未说出口的想法塞进气泡。'
+    ] : [
+        '按面对面互动的方式写。',
+        '动作、表情、环境和对白按场景穿插。'
+    ];
+    if (character.narrationSettings.thirdPerson) {
+        const name = window.CharacterProfile?.narrationName?.(character.realName);
+        const partner = !online && window.CharacterProfile?.narrationName?.(character.myName);
+        const names = [name, partner].filter(value => value && value !== '玩家');
+        writing.push('旁白用第三人称写。涉及人物时只用已设定的姓名，不用人称代词或身份代称。缺少有效姓名时以动作、物件或环境为主语，不编造姓名。对白正常使用人称。');
+        if (names.length) writing.push('旁白可用姓名：' + names.join('、') + '。');
+    }
+    const format = `本轮普通回复使用下面的格式。每小段旁白放进一对 <narration> 标签，每句对白放进一对 <dialogue> 标签，按发生顺序写，短段之间换行。外层只用一对 <scene_reply> 标签。正文格式以此为准，台词的语言和翻译要求照常。\n<scene_reply>\n<narration>一小段旁白</narration>\n<dialogue>一句台词</dialogue>\n</scene_reply>`;
+    return `${compatibleBase}\n\n<scene_reply_rules>\n${writing.join('\n')}\n\n${format}\n</scene_reply_rules>`;
 }
 
 function getOfflineOutputFormats(character) {

@@ -1,19 +1,73 @@
+function getChatReplyCountRange(character) {
+    return character.replyCountEnabled ? [character.replyCountMin || 3, character.replyCountMax || 8] : [3, 8];
+}
+
 function generatePrivateSystemPrompt(character, opts) {
-    const base = generatePrivateSystemPromptBase(character, opts);
+    let base = generatePrivateSystemPromptBase(character, opts);
+    if (character.narrationSettings?.enabled && !opts?.tavernStory && isChatNarrationEnabled(character)) {
+        base = applyChatNarrationPrompt(base, character);
+    }
     const profile = window.CharacterProfile?.prompt(character);
     const contactMemory = window.PeekMemory?.prompt(character);
-    return [base, profile && !base.includes(profile) ? profile : '',
-        contactMemory && !base.includes('<peek_contact_memory>') ? contactMemory : ''].filter(Boolean).join('\n\n');
+    const forwards = window.OvoChatForward;
+    const forwardRound = opts?.preview ? forwards?.prepare(character) : opts?.forwardRound;
+    const phoneRevoke = opts?.isPhoneControlRevokeAttempt && character.phoneControlEnabled
+        ? formatPhoneControlRevokePrompt(character)
+        : '';
+    return [base, opts?.tavernStory ? window.OvoTavernBridge?.prompt(opts.tavernStory) : '', profile && !base.includes(profile) ? profile : '',
+        contactMemory && !base.includes('<peek_contact_memory>') ? contactMemory : '',
+        (opts?.relationshipHistory || opts?.preview) ? window.CharacterRelationships?.chatPrompt(character, opts.relationshipHistory) : '',
+        (opts?.relationshipHistory || opts?.preview) ? window.CharacterGroupInvites?.prompt(character) : '',
+        phoneRevoke && !base.includes(phoneRevoke) ? phoneRevoke : '',
+        window.PollSystem?.prompt(character, 'private') || '',
+        (opts?.allowMusicInvites || opts?.preview) && !opts?.tavernStory ? window.MusicTogetherChat?.prompt(character) : '',
+        window.OvoMessageReactions?.prompt(character, opts?.reactionRound),
+        forwards?.prompt(character, forwardRound),
+        (opts?.enableChatFiles || opts?.preview ? window.OvoChatFiles?.prompt(character) : ''),
+        (opts?.allowMomentsPost || opts?.preview) && !opts?.tavernStory && typeof MomentsPublishing !== 'undefined'
+            ? MomentsPublishing.postPrompt(character, opts.enableChatFiles || opts.preview) : ''].filter(Boolean).join('\n\n');
+}
+
+function getNodeReplyWordCountRule(wordCount, isDefault = false) {
+    const min = Number.isSafeInteger(wordCount?.min) && wordCount.min > 0 ? wordCount.min : 0;
+    const max = Number.isSafeInteger(wordCount?.max) && wordCount.max > 0 ? wordCount.max : 0;
+    if ((!min && !max) || (max && min > max)) return '';
+
+    let requirement;
+    let correction;
+    if (min && min === max) {
+        requirement = `正文必须恰好为 ${min} 字`;
+        correction = '不足就补写，超出就删减，直到达到指定字数';
+    } else if (min && max) {
+        requirement = `正文必须为 ${min}～${max} 字`;
+        correction = '低于下限就补写，高于上限就删减';
+    } else if (min) {
+        requirement = `正文不得少于 ${min} 字`;
+        correction = '低于下限就补写';
+    } else {
+        requirement = `正文不得超过 ${max} 字`;
+        correction = '高于上限就删减';
+    }
+
+    const defaultQualifier = isDefault ? '未另行指定字数时，' : '';
+    return '剧情正文字数要求\n' +
+        `在一条剧情消息内输出正文。${defaultQualifier}${requirement}，摘要不计入字数。\n` +
+        `输出前检查正文长度，${correction}。直接输出剧情，无需报告字数或检查过程。若本轮要求摘要，按现有格式附上。`;
 }
 
 function generatePrivateSystemPromptBase(character, opts) {
-    const includeMomentsActivity = window.Moments?.isChatLinked?.(character.id) !== false;
     const includeOnlineStatus = character.onlineStatusPromptEnabled !== false;
     opts = opts || {};
+    let historyContext = opts.historyContext;
+    const historyTextFor = message => (historyContext ??= createOutboundHistoryContext()).messageText(message);
+    const activeNode = !opts.tavernStory && character.activeNodeId && character.nodes?.find(node => node.id === character.activeNodeId);
+    const baseMode = activeNode?.customConfig?.baseMode ||
+        (activeNode?.type === 'offline' || (activeNode?.type === 'spinoff' && activeNode.spinoffMode === 'offline') ? 'offline' : 'online');
+    const wordCountRule = baseMode === 'offline' ? getNodeReplyWordCountRule(activeNode.customConfig?.replyWordCount) : '';
     if (window.PromptStudio && typeof window.PromptStudio.compile === 'function') {
         const studioResult = window.PromptStudio.compile(character, opts);
         if (studioResult && studioResult.prompt) {
-            return studioResult.prompt;
+            return wordCountRule ? `${studioResult.prompt}\n\n${wordCountRule}` : studioResult.prompt;
         }
     }
     const linkedChar = (character.source === 'forum' && character.linkedCharId && db.characters)
@@ -23,11 +77,16 @@ function generatePrivateSystemPromptBase(character, opts) {
     let { before: worldBooksBefore, middle: worldBooksMiddle, after: worldBooksAfter } = getActiveWorldBooksContents(character);
     
     const now = new Date();
-    let currentTime = `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    if (character.enableDynamicTimezone && character.charTimezone) {
-        const tzTime = getLocalTimeInTimezone(character.charTimezone);
-        if (tzTime) currentTime = tzTime;
-    }
+    const roleTime = character.enableDynamicTimezone && character.charTimezone ? getLocalTimeInTimezone(character.charTimezone) : '';
+    const roleTimeUnspecified = character.enableDynamicTimezone && !roleTime;
+    const currentTime = roleTime || (roleTimeUnspecified ? '按人设与剧情判断'
+        : `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`);
+    const timeSentence = roleTimeUnspecified ? '当地时间按人设与剧情判断。' : `现在是 ${currentTime}。`;
+    const userTimezone = character.myEnableDynamicTimezone
+        ? character.myTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone : '';
+    const userTime = userTimezone ? getLocalTimeInTimezone(userTimezone) : '';
+    const userTimeName = window.CharacterProfile?.narrationName?.(character.myName);
+    const userTimeNotice = userTime ? `[System Notice] ${userTimeName || ''}当地时间：${userTime} (${userTimezone})。\n` : '';
 
     // 检查角色是否有专属的自定义提示词，或者全局是否开启了自定义提示词
     let useCustomPrompt = false;
@@ -48,8 +107,6 @@ function generatePrivateSystemPromptBase(character, opts) {
 
     // 处理用户自定义的底层系统提示词模板
     if (useCustomPrompt && template) {
-        const momentsInTemplate = template.includes('{{动态能力与已看内容}}');
-        
         // 构建共同回忆字符串
         let commonMemories = '';
         if (character.memoryMode === 'table' && typeof getMemoryTableContextBlock === 'function') {
@@ -90,14 +147,13 @@ function generatePrivateSystemPromptBase(character, opts) {
                     if (typeof filterHistoryForAI === 'function') {
                         recentGroupHistory = filterHistoryForAI(group, recentGroupHistory);
                     }
-                    recentGroupHistory = recentGroupHistory.filter(m => !m.isContextDisabled);
+                    recentGroupHistory = recentGroupHistory.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled);
                     if (groupFavoritedJournalsText || recentGroupHistory.length > 0) {
                         groupMemoryContext += `\n【群聊"${group.name}"的背景信息】\n`;
                         if (groupFavoritedJournalsText) groupMemoryContext += `群聊总结：\n${groupFavoritedJournalsText}\n`;
                         if (recentGroupHistory.length > 0) {
                             const historyText = recentGroupHistory.map(m => {
-                                let content = m.content;
-                                if (m.parts && m.parts.length > 0) content = m.parts.map(p => p.text || '[图片]').join('');
+                                const content = historyTextFor(m);
                                 const senderName = m.senderId ? (group.members.find(mem => mem.id === m.senderId)?.groupNickname || '未知') : (m.role === 'user' ? group.me.nickname : '系统');
                                 return `${senderName}: ${content}`;
                             }).join('\n');
@@ -112,12 +168,14 @@ function generatePrivateSystemPromptBase(character, opts) {
         }
 
         // 构建在线逻辑规则
-        let onlineLogicRules = getOnlineLogicRules(character, 4);
+        let onlineLogicRules = getOnlineLogicRules(character, 4, opts.roleStickerRound);
 
         // 构建输出格式
-        let outputFormats = getOnlineOutputFormats(character, worldBooksBefore, worldBooksAfter);
+        let outputFormats = getOnlineOutputFormats(character, worldBooksBefore, worldBooksAfter, opts.roleStickerRound);
 
         // 替换变量
+        if (opts.tavernStory) template = template.replace(/^B\. 纯线上互动：这是一个完全虚拟的线上聊天。[^\n]*\n?/m, '');
+        template = template.replace(/\{\{\s*动态能力与已看内容\s*\}\}/g, '');
         if (window.PromptStudio && typeof window.PromptStudio.buildVariables === 'function') {
             const studioVariables = window.PromptStudio.buildVariables(character, opts);
             template = window.PromptStudio.renderTemplate(template, studioVariables, new Set());
@@ -152,12 +210,11 @@ function generatePrivateSystemPromptBase(character, opts) {
             template += `\n✨双语模式特别指令✨：当你的角色的母语为中文以外的语言时（优先使用${character.bilingualLanguage || '符合人设的外语'}），你的消息回复**必须**严格遵循双语模式下的普通消息格式：[${character.realName}的消息：{外语原文}「中文翻译」],例如: [${character.realName}的消息：Of course, I'd love to.「当然，我很乐意。」],中文翻译文本视为系统自翻译，不视为角色的原话;当你的角色想要说中文时，需要根据你的角色设定自行判断对于中文的熟悉程度来造句，并使用普通消息的标准格式: [${character.realName}的消息：{中文消息内容}] 。**语音消息**在双语模式下也须使用相同格式：[${character.realName}的语音：{外语原文}「中文翻译」]，例如：[${character.realName}的语音：Of course, I'd love to.「当然，我很乐意。」]。这条规则的优先级非常高，请务必遵守。\n`;
         }
         
+        const [minReply, maxReply] = getChatReplyCountRange(character);
         if (character.replyCountEnabled) {
-            const minReply = character.replyCountMin || 3;
-            const maxReply = character.replyCountMax || 8;
             template += `\n<Chatting Guidelines>\n17. **对话节奏**: 你需要模拟真人的聊天习惯，你可以一次性生成多条短消息。每次回复消息条数**必须**严格限定在**${minReply}-${maxReply}条以内**，**关键规则**：请保持回复消息数量的**随机性和多样性**。**除非**你的设定偏向活跃或情绪波动大或是特殊情况下，否则**不要**触碰 ${maxReply} 条的上限。\n`;
         } else {
-            template += `\n<Chatting Guidelines>\n17. **对话节奏**: 你需要模拟真人的聊天习惯，你可以一次性生成多条短消息。每次回复3-8条消息之内，**关键规则**：请保持回复消息数量的**随机性和多样性**。\n`;
+            template += `\n<Chatting Guidelines>\n17. **对话节奏**: 你需要模拟真人的聊天习惯，你可以一次性生成多条短消息。每次回复${minReply}-${maxReply}条消息之内，**关键规则**：请保持回复消息数量的**随机性和多样性**。\n`;
         }
         template += `18. **特殊消息格式的使用原则**：(1)请把语音、撤回、转账、商城互动、${includeOnlineStatus ? '更新状态、' : ''}引用、定位等特殊格式视为增强互动的“调味剂”，遵循**自然、主动、多样化触发逻辑。同种格式不要重复频繁发送，不同格式不要用户不提就一直不发**。\n(2)注意在本回合消息列里，特殊消息插入位置的随机性，每轮必须和上一回合插入位置不同。\n`;
         template += `19. 🌟**防复读对话**🌟：在本轮回复中，你**必须**区别于过往聊天记录而去变换句式和词汇，**绝对不要**重复或模仿历史记录中的文本结构，保持自然、随机和多样性。\n`;
@@ -168,53 +225,23 @@ function generatePrivateSystemPromptBase(character, opts) {
             template += `\n\n【消息收藏功能】\n你可以主动收藏用户发送的重要消息，以便日后回顾。在 <think> 中可先思考是否需要收藏。\n\n**使用方法**：在回复中加入指令 [FAVORITE:消息ID:收藏寄语]。每条用户消息在上下文中以 [id:消息ID] 标注在消息开头，请使用该 ID。\n\n**收藏标准**：用户分享的重要个人信息（梦想、价值观、经历）、情感转折点的关键对话、用户明确表达的喜好或厌恶、对建立深层关系有帮助的信息。只收藏用户的消息，不要过度收藏，寄语简短精炼（20字以内）。静默收藏，不要在对话中提及收藏行为。\n\n**示例**：若决定收藏某条用户消息（其前有 [id:msg_123]），在回复中写 [FAVORITE:msg_123:他的童年梦想，反映核心价值观]，再写你的正常聊天内容。`;
         }
 
-        if (character.charAwareUserFavorites) {
-            const allFavs = db.favorites || [];
-            let userFavs = allFavs.filter(f => f.favoriteBy === 'user');
-            if (character.awareFavoriteScope !== 'all') {
-                userFavs = userFavs.filter(f => f.chatId === character.id && f.chatType === 'private');
-            }
-            if (userFavs.length > 0) {
-                let favText = '';
-                userFavs.forEach(f => {
-                    favText += `- 内容：${f.content || ''}`;
-                    if (f.note) {
-                        favText += ` （用户寄语：${f.note}）`;
-                    }
-                    favText += `\n`;
-                });
-                template += `\n\n【用户收藏的内容】\n这是用户在${character.awareFavoriteScope === 'all' ? '所有对话' : '与你的对话'}中主动收藏的消息内容，你可以借此了解用户的喜好和内心想法：\n${favText}`;
-            }
+        const favoriteLines = character.charAwareUserFavorites ? getUserFavoritePromptLines(character, opts.historyContext) : '';
+        if (favoriteLines) {
+            template += `\n\n【用户收藏的内容】\n这是用户在${character.awareFavoriteScope === 'all' ? '所有对话' : '与你的对话'}中主动收藏的消息内容，你可以借此了解用户的喜好和内心想法：\n${favoriteLines}\n`;
         }
 
         if (opts && opts.historyText) {
             template += '\n' + opts.historyText;
         }
 
-        if (!momentsInTemplate && window.Moments) template += window.Moments.promptForCharacter(character.id, !!opts.isBackground);
-        return template;
+        return wordCountRule ? `${template}\n\n${wordCountRule}` : template;
     }
 
     // 节点系统：拦截并返回专属提示词
-    let activeNode = null;
-    let isOfflineNode = false;
-    if (character.activeNodeId && character.nodes) {
-        activeNode = character.nodes.find(n => n.id === character.activeNodeId);
-        if (activeNode) {
-            let baseMode = (activeNode.customConfig && activeNode.customConfig.baseMode) ? activeNode.customConfig.baseMode : 
-                           (activeNode.type === 'offline' || (activeNode.type === 'spinoff' && activeNode.spinoffMode === 'offline') ? 'offline' : 'online');
-            if (baseMode === 'offline') {
-                isOfflineNode = true;
-            }
-        }
-    }
-    
-
-
     if (activeNode) {
         let nodePrompt = `当前为剧情节点「${activeNode.name}」，你正在扮演一个角色。请严格遵守以下规则：\n`;
         nodePrompt += `核心规则：\n`;
-        nodePrompt += `A. 当前时间：现在是 ${currentTime}。\n\n`;
+        nodePrompt += `A. 当前时间：${timeSentence}\n\n`;
         
         nodePrompt += `角色和对话规则：\n`;
         if (worldBooksBefore) nodePrompt += `${worldBooksBefore}\n`;
@@ -248,12 +275,7 @@ function generatePrivateSystemPromptBase(character, opts) {
                 nodePrompt += `[System Notice] 与你对话的用户（称呼：${character.myName}）出生于${birthDate.getFullYear()}年${birthDate.getMonth() + 1}月${birthDate.getDate()}日，现在的年龄是${age}岁。\n`;
             }
         }
-        if (character.myEnableDynamicTimezone && character.myTimezone) {
-            const timeStr = getLocalTimeInTimezone(character.myTimezone);
-            if (timeStr) {
-                nodePrompt += `[System Notice] 与你对话的用户（称呼：${character.myName}）当前所在的当地时间是：${timeStr} (${character.myTimezone})。\n`;
-            }
-        }
+        nodePrompt += userTimeNotice;
         nodePrompt += `</user_settings>\n\n`;
         
         nodePrompt += `<node_directive>\n${activeNode.prompt}\n</node_directive>\n\n`;
@@ -286,24 +308,30 @@ function generatePrivateSystemPromptBase(character, opts) {
                     }
                 }
                 if (startIndex !== -1) {
-                    let pastOnlineMsgs = character.history.slice(0, startIndex);
+                    let pastOnlineMsgs = filterArchivedNodeMessages(character, character.history.slice(0, startIndex));
+                    if (opts.chatViewScope?.separate && window.OvoChatViews) {
+                        const available = new Set(filterArchivedNodeMessages(character));
+                        pastOnlineMsgs = window.OvoChatViews.entries(character)
+                            .filter(({ view, message }) => view === 'online' && available.has(message) &&
+                                !message.isNodeBoundary && !message.excludeFromContext).map(entry => entry.message);
+                    }
                     if (typeof filterHistoryForAI === 'function') {
                         pastOnlineMsgs = filterHistoryForAI(character, pastOnlineMsgs);
                     }
-                    pastOnlineMsgs = pastOnlineMsgs.filter(m => !m.isContextDisabled && !m.isThinking);
+                    pastOnlineMsgs = pastOnlineMsgs.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled && !m.isThinking);
                     
                     const maxMemory = character.maxMemory || 20;
                     pastOnlineMsgs = pastOnlineMsgs.slice(-maxMemory);
                     
                     if (pastOnlineMsgs.length > 0) {
                         const pastOnlineText = pastOnlineMsgs.map(m => {
-                            let content = m.content;
-                            if (m.parts && m.parts.length > 0) content = m.parts.map(p => p.text || '[图片]').join('');
+                            const content = historyTextFor(m);
                             const senderName = m.role === 'user' ? character.myName : character.realName;
                             return `${senderName}: ${content}`;
                         }).join('\n');
                         
-                        nodePrompt += `<past_online_chats>\n【过往线上聊天记录】\n以下是进入当前节点前，我们之间的线上聊天记录，作为背景参考：\n${pastOnlineText}\n</past_online_chats>\n\n`;
+                        const intro = opts.chatViewScope?.separate ? '以下是最近的线上聊天记录，作为背景参考：' : '以下是进入当前节点前，我们之间的线上聊天记录，作为背景参考：';
+                        nodePrompt += `<past_online_chats>\n【过往线上聊天记录】\n${intro}\n${pastOnlineText}\n</past_online_chats>\n\n`;
                     }
                 }
 
@@ -331,14 +359,13 @@ function generatePrivateSystemPromptBase(character, opts) {
                             if (typeof filterHistoryForAI === 'function') {
                                 recentGroupHistory = filterHistoryForAI(group, recentGroupHistory);
                             }
-                            recentGroupHistory = recentGroupHistory.filter(m => !m.isContextDisabled);
+                            recentGroupHistory = recentGroupHistory.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled);
                             if (groupFavoritedJournalsText || recentGroupHistory.length > 0) {
                                 groupMemoryContext += `\n【群聊"${group.name}"的背景信息】\n`;
                                 if (groupFavoritedJournalsText) groupMemoryContext += `群聊总结：\n${groupFavoritedJournalsText}\n`;
                                 if (recentGroupHistory.length > 0) {
                                     const historyText = recentGroupHistory.map(m => {
-                                        let content = m.content;
-                                        if (m.parts && m.parts.length > 0) content = m.parts.map(p => p.text || '[图片]').join('');
+                                        const content = historyTextFor(m);
                                         const senderName = m.senderId ? (group.members.find(mem => mem.id === m.senderId)?.groupNickname || '未知') : (m.role === 'user' ? group.me.nickname : '系统');
                                         return `${senderName}: ${content}`;
                                     }).join('\n');
@@ -355,19 +382,16 @@ function generatePrivateSystemPromptBase(character, opts) {
             nodePrompt += `</memoir>\n\n`;
         }
         
-        let baseMode = (activeNode.customConfig && activeNode.customConfig.baseMode) ? activeNode.customConfig.baseMode : 
-                       (activeNode.type === 'offline' || (activeNode.type === 'spinoff' && activeNode.spinoffMode === 'offline') ? 'offline' : 'online');
-
         nodePrompt += `<logic_rules>\n`;
         if (baseMode === 'offline') {
             nodePrompt += `4. [system: xxx]：这是一条系统指令，用于设定场景或提供上下文，此条信息不应在对话中被直接提及，你只需理解其内容并应用到后续对话中。\n`;
             nodePrompt += `5. 当前为线下现实互动模式。用户的输入代表其在现实中的动作、神态、话语或推动剧情的指令。请综合理解用户的输入，并进行现实中的互动回应。\n`;
-            nodePrompt += `6. 你的回复必须是长文本剧情，在一条剧情消息内输出，字数若无特殊要求则在800-1000字之内。\n`;
+            nodePrompt += `6. ${wordCountRule || getNodeReplyWordCountRule({ min: 800, max: 1000 }, true)}\n`;
             nodePrompt += `7. 严禁使用任何网络聊天格式（如发送语音、表情包、转账等）。\n`;
         } else {
             nodePrompt += `4. [system: xxx]：这是一条系统指令，用于设定场景或提供上下文，此条信息不应在对话中被直接提及，你只需理解其内容并应用到后续对话中。\n`;
             nodePrompt += `5. 你的所有回复都必须直接是聊天内容，绝对不允许包含任何如[心理活动]、(动作)、*环境描写*等多余的、在括号或星号里的叙述性文本。\n`;
-            nodePrompt += getOnlineLogicRules(character, 6);
+            nodePrompt += getOnlineLogicRules(character, 6, opts.roleStickerRound);
         }
         nodePrompt += `</logic_rules>\n\n`;
 
@@ -378,7 +402,7 @@ function generatePrivateSystemPromptBase(character, opts) {
         if (baseMode === 'offline' && activeNode.customConfig && activeNode.customConfig.styleWorldBookIds && activeNode.customConfig.styleWorldBookIds.length > 0) {
             const styleWbContents = activeNode.customConfig.styleWorldBookIds
                 .map(id => db.worldBooks.find(wb => wb.id === id))
-                .filter(wb => wb && !wb.disabled)
+                .filter(isWorldBookEntryEnabled)
                 .map(wb => wb.content)
                 .join('\n\n');
             if (styleWbContents) {
@@ -396,7 +420,7 @@ function generatePrivateSystemPromptBase(character, opts) {
         if (baseMode === 'offline') {
             nodePrompt += getOfflineOutputFormats(character) + '\n';
         } else {
-            nodePrompt += getOnlineOutputFormats(character, worldBooksBefore, worldBooksAfter) + '\n';
+            nodePrompt += getOnlineOutputFormats(character, worldBooksBefore, worldBooksAfter, opts.roleStickerRound) + '\n';
             if (activeNode.customConfig && activeNode.customConfig.injectedFormats) {
                 nodePrompt += getInjectedFormatsPrompt(character, activeNode.customConfig.injectedFormats);
             }
@@ -434,13 +458,12 @@ function generatePrivateSystemPromptBase(character, opts) {
             nodePrompt += '\n' + opts.historyText;
         }
 
-        if (window.Moments) nodePrompt += window.Moments.promptForCharacter(character.id, !!opts.isBackground);
         return nodePrompt;
     }
 
     let prompt = `你正在一个名为“404”的线上聊天软件中扮演一个角色。请严格遵守以下规则：\n`;
     prompt += `核心规则：\n`;
-    prompt += `A. 当前时间：现在是 ${currentTime}。你应知晓当前时间，但除非对话内容明确相关，否则不要主动提及或评论时间（例如，不要催促我睡觉）。\n`;
+    prompt += `A. 当前时间：${timeSentence}你应知晓当前时间，但除非对话内容明确相关，否则不要主动提及或评论时间（例如，不要催促我睡觉）。\n`;
     
     if (character.enableDynamicAge && character.birthday) {
         const today = new Date();
@@ -456,13 +479,11 @@ function generatePrivateSystemPromptBase(character, opts) {
             prompt += `[System Notice] 你的出生日期是${birthDate.getFullYear()}年${birthDate.getMonth() + 1}月${birthDate.getDate()}日，你现在的年龄是${age}岁。\n`;
         }
     }
-    if (character.enableDynamicTimezone && character.charTimezone) {
-        const timeStr = getLocalTimeInTimezone(character.charTimezone);
-        if (timeStr) {
-            prompt += `[System Notice] 你当前所在的当地时间是：${timeStr} (${character.charTimezone})。\n`;
-        }
+    if (roleTime) {
+        const name = window.CharacterProfile?.narrationName?.(character.realName);
+        prompt += `[System Notice] ${name || ''}当地时间：${roleTime} (${character.charTimezone})。\n`;
     }
-    if (!db.apiSettings || db.apiSettings.onlineRoleEnabled !== false) {
+    if (!opts?.tavernStory && (!db.apiSettings || db.apiSettings.onlineRoleEnabled !== false)) {
         prompt += `B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角色和我之间没有任何线下关系。严禁提出任何关于线下见面、现实世界互动或转为其他非本平台联系方式的建议。你必须始终保持在线角色的身份。\n\n`;
     } else {
         prompt += `\n`;
@@ -500,7 +521,8 @@ function generatePrivateSystemPromptBase(character, opts) {
     prompt += `</char_settings>\n\n`;
 
     // 被代发消息的微妙暗示：若用户最近消息中有角色掌控模式代发的，给当前角色一个可选的“起疑”提示
-    const recentUserMsgs = (character.history || []).filter(m => m.role === 'user').slice(-15);
+    const visibleHistory = character.nodes?.length ? filterArchivedNodeMessages(character) : character.history || [];
+    const recentUserMsgs = visibleHistory.filter(m => m.role === 'user').slice(-15);
     if (recentUserMsgs.some(m => m.sentByCharControl)) {
         prompt += `\n<subtle_hint>\n用户最近发来的某些消息可能不太像用户平时的说话风格。你可以根据自己的判断决定是否相信是用户本人发的。\n</subtle_hint>\n\n`;
     }
@@ -540,7 +562,7 @@ function generatePrivateSystemPromptBase(character, opts) {
                 }
                 const altChar = altChars.find(function(c) { return c.forumUserId === forumUserId; });
                 if (altChar && altChar.history && altChar.history.length > 0) {
-                    const recentAlt = altChar.history.filter(function(m) { return !m.isContextDisabled && (includeMomentsActivity || !m.isMomentsActivity); }).slice(-syncLimit);
+                    const recentAlt = altChar.history.filter(function(m) { return !m.isContextDisabled && !m.isMomentsActivity; }).slice(-syncLimit);
                     if (recentAlt.length > 0) {
                         altBlock += '[加好友后聊天] 小号「' + (altChar.realName || altName) + '」与用户：\n';
                         recentAlt.forEach(function(m) {
@@ -558,7 +580,7 @@ function generatePrivateSystemPromptBase(character, opts) {
     } else if (enableCharAltDm && linkedChar && linkedChar.history && linkedChar.history.length > 0) {
         // 小号：注入主号与用户的最近对话（条数=主号的角色上下文）
         const mainSyncLimit = Math.max(1, (linkedChar.maxMemory != null ? parseInt(linkedChar.maxMemory, 10) : 20) || 20);
-        const mainRecent = linkedChar.history.filter(function(m) { return !m.isContextDisabled && (includeMomentsActivity || !m.isMomentsActivity); }).slice(-mainSyncLimit);
+        const mainRecent = linkedChar.history.filter(function(m) { return !m.isContextDisabled && !m.isMomentsActivity; }).slice(-mainSyncLimit);
         if (mainRecent.length > 0) {
             let mainBlock = '\n<main_shared_memory>\n【主号记忆互通】你与主号记忆互通。主号在聊天里与用户说的最近对话你都知道。以下为主号与用户的最近互动' + mainRecent.length + '条：\n\n';
             mainRecent.forEach(function(m) {
@@ -589,12 +611,7 @@ function generatePrivateSystemPromptBase(character, opts) {
             prompt += `[System Notice] 与你对话的用户（称呼：${character.myName}）出生于${birthDate.getFullYear()}年${birthDate.getMonth() + 1}月${birthDate.getDate()}日，现在的年龄是${age}岁。\n`;
         }
     }
-    if (character.myEnableDynamicTimezone && character.myTimezone) {
-        const timeStr = getLocalTimeInTimezone(character.myTimezone);
-        if (timeStr) {
-            prompt += `[System Notice] 与你对话的用户（称呼：${character.myName}）当前所在的当地时间是：${timeStr} (${character.myTimezone})。\n`;
-        }
-    }
+    prompt += userTimeNotice;
     prompt += `</user_settings>\n`
 
     const userCardToChar = (db.piggyBank && db.piggyBank.familyCards) ? db.piggyBank.familyCards.find(c => c.targetCharId === character.id && c.status === 'active') : null;
@@ -709,11 +726,6 @@ function generatePrivateSystemPromptBase(character, opts) {
     // 角色掌控模式：允许角色查看并操控用户手机（桌面应用、聊天列表概览、操控指令与近期记录）
     if (character.phoneControlEnabled) {
         prompt += formatUserPhoneStateForPrompt(character);
-        if (opts.isPhoneControlRevokeAttempt) {
-            prompt += '\n【重要指令】用户正在尝试关闭你对TA手机的查看与操控权限！你必须在回复中做出明确选择：\n' +
-                      '如果同意关闭，必须包含标签 [同意关闭] ；如果拒绝关闭，必须包含标签 [拒绝关闭] （二者必选其一）。\n' +
-                      '同时，无论同意还是拒绝，你都必须在给用户的回复中，根据你的人设表达出明确的态度和理由（如质问、生气、挽留、或爽快答应等），不可无视该请求继续闲聊。\n';
-        }
     }
 
     // 对话主题（你与用户共用的聊天界面主题，变量注入）
@@ -818,7 +830,7 @@ function generatePrivateSystemPromptBase(character, opts) {
                     if (typeof filterHistoryForAI === 'function') {
                         recentGroupHistory = filterHistoryForAI(group, recentGroupHistory);
                     }
-                    recentGroupHistory = recentGroupHistory.filter(m => !m.isContextDisabled);
+                    recentGroupHistory = recentGroupHistory.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled);
                     
                     if (groupFavoritedJournalsText || recentGroupHistory.length > 0) {
                         groupMemoryContext += `\n【群聊"${group.name}"的背景信息】\n`;
@@ -829,10 +841,7 @@ function generatePrivateSystemPromptBase(character, opts) {
                         
                         if (recentGroupHistory.length > 0) {
                             const historyText = recentGroupHistory.map(m => {
-                                let content = m.content;
-                                if (m.parts && m.parts.length > 0) {
-                                    content = m.parts.map(p => p.text || '[图片]').join('');
-                                }
+                                const content = historyTextFor(m);
                                 // 简化消息格式，只保留关键信息
                                 const senderName = m.senderId ? 
                                     (group.members.find(mem => mem.id === m.senderId)?.groupNickname || '未知') : 
@@ -853,14 +862,14 @@ function generatePrivateSystemPromptBase(character, opts) {
     prompt += `</memoir>\n\n`
 
     prompt += `<logic_rules>\n`
-    prompt += getOnlineLogicRules(character, 4);
+    prompt += getOnlineLogicRules(character, 4, opts.roleStickerRound);
     prompt += `</logic_rules>\n\n`
 
     if (character.statusPanel && character.statusPanel.enabled && character.statusPanel.promptSuffix) {
         prompt += `15. 额外输出要求：${character.statusPanel.promptSuffix}\n`;
     }
     prompt += `<output_formats>\n`
-    prompt += `16. 你的输出格式必须严格遵循以下格式：${getOnlineOutputFormats(character, worldBooksBefore, worldBooksAfter)}\n`;
+    prompt += `16. 你的输出格式必须严格遵循以下格式：${getOnlineOutputFormats(character, worldBooksBefore, worldBooksAfter, opts.roleStickerRound)}\n`;
     prompt += `</output_formats>\n`
 
     if (character.pokeEnabled && character.pokeAllowCharacterInitiated !== false) {
@@ -870,14 +879,13 @@ function generatePrivateSystemPromptBase(character, opts) {
     if (character.bilingualModeEnabled) {
         prompt += `✨双语模式特别指令✨：当你的角色的母语为中文以外的语言时（优先使用${character.bilingualLanguage || '符合人设的外语'}），你的消息回复**必须**严格遵循双语模式下的普通消息格式：[${character.realName}的消息：{外语原文}「中文翻译」],例如: [${character.realName}的消息：Of course, I'd love to.「当然，我很乐意。」],中文翻译文本视为系统自翻译，不视为角色的原话;当你的角色想要说中文时，需要根据你的角色设定自行判断对于中文的熟悉程度来造句，并使用普通消息的标准格式: [${character.realName}的消息：{中文消息内容}] 。**语音消息**在双语模式下也须使用相同格式：[${character.realName}的语音：{外语原文}「中文翻译」]，例如：[${character.realName}的语音：Of course, I'd love to.「当然，我很乐意。」]。这条规则的优先级非常高，请务必遵守。\n`;
     }
-    const minReply = character.replyCountMin || 3;
-    const maxReply = character.replyCountMax || 8;
+    const [minReply, maxReply] = getChatReplyCountRange(character);
     if (character.replyCountEnabled) {
         prompt += `<Chatting Guidelines>\n`
         prompt += `17. **对话节奏**: 你需要模拟真人的聊天习惯，你可以一次性生成多条短消息。每次回复消息条数**必须**严格限定在**${minReply}-${maxReply}条以内**，**关键规则**：请保持回复消息数量的**随机性和多样性**。**除非**你的设定偏向活跃或情绪波动大或是特殊情况下，否则**不要**触碰 ${maxReply} 条的上限。\n`;
     } else {
         prompt += `<Chatting Guidelines>\n`
-        prompt += `17. **对话节奏**: 你需要模拟真人的聊天习惯，你可以一次性生成多条短消息。每次回复3-8条消息之内，**关键规则**：请保持回复消息数量的**随机性和多样性**。\n`;
+        prompt += `17. **对话节奏**: 你需要模拟真人的聊天习惯，你可以一次性生成多条短消息。每次回复${minReply}-${maxReply}条消息之内，**关键规则**：请保持回复消息数量的**随机性和多样性**。\n`;
     }
     
     prompt += `18. **特殊消息格式的使用原则**：(1)请把语音、撤回、转账、商城互动、${includeOnlineStatus ? '更新状态、' : ''}引用、定位等特殊格式视为增强互动的“调味剂”，遵循**自然、主动、多样化触发逻辑。同种格式不要重复频繁发送，不同格式不要用户不提就一直不发**。\n(2)注意在本回合消息列里，特殊消息插入位置的随机性，每轮必须和上一回合插入位置不同。\n`;
@@ -900,28 +908,9 @@ function generatePrivateSystemPromptBase(character, opts) {
 **示例**：若决定收藏某条用户消息（其前有 [id:msg_123]），在回复中写 [FAVORITE:msg_123:他的童年梦想，反映核心价值观]，再写你的正常聊天内容。`;
     }
 
-    if (character.charAwareUserFavorites) {
-        const allFavs = db.favorites || [];
-        let userFavs = allFavs.filter(f => f.favoriteBy === 'user');
-        
-        if (character.awareFavoriteScope === 'all') {
-            // 包含所有的收藏
-        } else {
-            // 仅当前角色
-            userFavs = userFavs.filter(f => f.chatId === character.id && f.chatType === 'private');
-        }
-        
-        if (userFavs.length > 0) {
-            let favText = '';
-            userFavs.forEach(f => {
-                favText += `- 内容：${f.content || ''}`;
-                if (f.note) {
-                    favText += ` （用户寄语：${f.note}）`;
-                }
-                favText += `\n`;
-            });
-            prompt += `\n\n【用户收藏的内容】\n这是用户在${character.awareFavoriteScope === 'all' ? '所有对话' : '与你的对话'}中主动收藏的消息内容，你可以借此了解用户的喜好和内心想法：\n${favText}`;
-        }
+    const favoriteLines = character.charAwareUserFavorites ? getUserFavoritePromptLines(character, opts.historyContext) : '';
+    if (favoriteLines) {
+        prompt += `\n\n【用户收藏的内容】\n这是用户在${character.awareFavoriteScope === 'all' ? '所有对话' : '与你的对话'}中主动收藏的消息内容，你可以借此了解用户的喜好和内心想法：\n${favoriteLines}\n`;
     }
 
     if (character.myName) {
@@ -936,7 +925,6 @@ function generatePrivateSystemPromptBase(character, opts) {
         prompt += '\n' + opts.historyText;
     }
 
-    if (window.Moments) prompt += window.Moments.promptForCharacter(character.id, !!opts.isBackground);
     return prompt;
 }
 

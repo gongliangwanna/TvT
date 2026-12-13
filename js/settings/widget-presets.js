@@ -1,5 +1,5 @@
 const DEFAULT_HOME_SIGNATURE = '编辑个性签名...';
-const DEFAULT_INS_WIDGET = { avatar1: 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg', bubble1: 'love u.', avatar2: 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg', bubble2: 'miss u.' };
+const DEFAULT_INS_WIDGET = { avatar1: DEFAULT_INS_AVATAR1, bubble1: 'love u.', avatar2: DEFAULT_INS_AVATAR2, bubble2: 'miss u.' };
 
 function _getWidgetWallpaperPresets() {
     return db.widgetWallpaperPresets || [];
@@ -125,11 +125,6 @@ function applyWidgetWallpaperPreset(name) {
     if (typeof updatePolaroidImage === 'function' && db.homeWidgetSettings.polaroidImage) {
         updatePolaroidImage(db.homeWidgetSettings.polaroidImage);
     }
-    const preview = document.getElementById('wallpaper-preview');
-    if (preview) {
-        preview.style.backgroundImage = `url(${db.wallpaper})`;
-        preview.textContent = '';
-    }
     renderCustomizeForm();
     showToast('已应用方案');
 }
@@ -141,7 +136,7 @@ function openWidgetWallpaperManageModal() {
     list.innerHTML = '';
     const presets = _getWidgetWallpaperPresets();
     if (!presets.length) {
-        list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无方案</p>';
+        list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无方案</p>';
     }
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
@@ -322,7 +317,7 @@ function applyIconPreset(name) {
     saveData();
     const iconIds = Object.keys(defaultIcons || {});
     iconIds.forEach(id => {
-        const url = (db.customIcons && db.customIcons[id]) || (defaultIcons[id] && defaultIcons[id].url) || '';
+        const url = resolveHomeImage(db.customIcons?.[id]) || defaultIcons[id]?.url || '';
         const input = document.querySelector(`input[data-icon-id="${id}"][type="url"]`);
         const preview = document.getElementById(`icon-preview-${id}`);
         if (input) input.value = url || '';
@@ -338,7 +333,7 @@ function openIconPresetManageModal() {
     if (!modal || !list) return;
     list.innerHTML = '';
     const presets = _getIconPresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
         row.style.display = 'flex';
@@ -448,7 +443,7 @@ function openNamePresetManageModal() {
     if (!modal || !list) return;
     list.innerHTML = '';
     const presets = _getNamePresets();
-    if (!presets.length) list.innerHTML = '<p style="color:#888;margin:6px 0;">暂无预设</p>';
+    if (!presets.length) list.innerHTML = '<p style="color:var(--ovo-night-muted, #888);margin:6px 0;">暂无预设</p>';
     presets.forEach((p, idx) => {
         const row = document.createElement('div');
         row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f0f0f0;';

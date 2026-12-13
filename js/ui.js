@@ -23,6 +23,11 @@ const regenerateBtn = document.getElementById('regenerate-btn');
 
 // 屏幕切换
 const switchScreen = (targetId) => {
+    if (targetId === 'music-screen' && window.OVOMusicCore?.playbackEnabled === false) {
+        showToast(window.OVOMusicCore.pausedMessage);
+        return false;
+    }
+
     // 离开聊天室时停止 TTS 播放，避免退出后继续读
     if (targetId !== 'chat-room-screen' && typeof MinimaxTTSService !== 'undefined' && MinimaxTTSService.stop) {
         MinimaxTTSService.stop();
@@ -33,7 +38,7 @@ const switchScreen = (targetId) => {
         customStyles.forEach(style => style.remove());
         
         // 防止串线：仅在返回大厅类主页面时清空当前聊天目标ID，防止影响聊天设置页等二级页面
-        const mainScreens = ['chat-list-screen', 'contacts-screen', 'more-screen', 'phone-screen', 'home-screen', 'forum-screen', 'piggy-bank-screen', 'music-screen'];
+        const mainScreens = ['chat-list-screen', 'contacts-screen', 'more-screen', 'phone-screen', 'home-screen', 'forum-screen', 'piggy-bank-screen', 'music-screen', 'read-together-app', 'couple-space-app'];
         if (mainScreens.includes(targetId)) {
             if (typeof currentChatId !== 'undefined') currentChatId = null;
             if (typeof currentChatType !== 'undefined') currentChatType = null;
@@ -44,15 +49,35 @@ const switchScreen = (targetId) => {
             const chat = (currentChatType === 'private') ? db.characters.find(c => c.id === currentChatId) : db.groups.find(g => g.id === currentChatId);
             if (chat) {
                 updateCustomBubbleStyle(currentChatId, chat.customBubbleCss, chat.useCustomBubbleCss);
+                window.OvoBeautyRoom?.renderChat(chat, currentChatType);
             }
         }
     }
     
+    const previousScreen = document.querySelector('.screen.active')?.id;
     screens.forEach(screen => screen.classList.remove('active'));
     const targetScreen = document.getElementById(targetId);
     if (targetScreen) targetScreen.classList.add('active');
+    if (targetId === 'wallpaper-screen') window.WallpaperApp?.refresh();
+    if (targetId === 'tutorial-screen') {
+        renderTutorialContent();
+        
+        // 绑定全局消息弹窗开关事件
+        const bgToastEl = document.getElementById('setting-bg-toast-enabled');
+        if (bgToastEl) {
+            bgToastEl.checked = db.globalToastEnabled !== false;
+            bgToastEl.onchange = async (e) => {
+                db.globalToastEnabled = e.target.checked;
+                await saveData();
+                if (typeof showToast === 'function') {
+                    showToast(e.target.checked ? '已开启全局消息弹窗' : '已关闭全局消息弹窗');
+                }
+            };
+        }
+    }
     if (window.ReplyResilience) window.ReplyResilience.scheduleSessionSave();
     if (window.MusicApp) window.MusicApp.onScreen(targetId);
+    window.OVOReading?.onScreen(targetId);
     
     // 关闭所有覆盖层和侧边栏
     const overlays = document.querySelectorAll('.modal-overlay, .action-sheet-overlay, .settings-sidebar');
@@ -101,6 +126,7 @@ const switchScreen = (targetId) => {
     if (targetId === 'appearance-settings-screen' && typeof renderAppearanceSettingsScreen === 'function') {
         renderAppearanceSettingsScreen();
     }
+    window.OVOCoupleSpace?.onScreen(targetId, previousScreen);
 };
 
 function renderMoreScreen() {
@@ -225,20 +251,25 @@ function setupMoreCardBgModal() {
 }
 
 // 右键菜单
-function createContextMenu(items, x, y) {
+function createContextMenu(items, x, y, trigger) {
     removeContextMenu();
     const menu = document.createElement('div');
     menu.className = 'context-menu';
+    if (trigger) menu.setAttribute('role', 'menu');
     if (items.length <= 5) {
         menu.classList.add('few-items');
     }
     
-    menu.style.visibility = 'hidden';
+    if (!trigger) menu.style.visibility = 'hidden';
     document.body.appendChild(menu);
 
     items.forEach(item => {
         const menuItem = document.createElement('div');
         menuItem.className = 'context-menu-item';
+        if (trigger) {
+            menuItem.setAttribute('role', 'menuitem');
+            menuItem.tabIndex = -1;
+        }
         if (item.danger || item.label === '删除') menuItem.classList.add('danger');
         
         const labelDiv = document.createElement('span');
@@ -247,8 +278,14 @@ function createContextMenu(items, x, y) {
         menuItem.appendChild(labelDiv);
 
         menuItem.onclick = () => {
-            item.action();
-            removeContextMenu();
+            if (trigger) {
+                removeContextMenu();
+                trigger.focus({ preventScroll: true });
+                item.action();
+            } else {
+                item.action();
+                removeContextMenu();
+            }
         };
         menu.appendChild(menuItem);
     });
@@ -273,13 +310,44 @@ function createContextMenu(items, x, y) {
     }
 
     menu.style.left = `${x}px`;
-    menu.style.top = `${y}px`;
+    menu.style.top = `${trigger ? Math.max(padding, y) : y}px`;
     menu.style.visibility = 'visible';
 
+    if (trigger) {
+        menu.firstElementChild?.focus({ preventScroll: true });
+        menu.addEventListener('keydown', (event) => {
+            const options = Array.from(menu.children);
+            const index = options.indexOf(event.target);
+            switch (event.key) {
+                case 'Escape':
+                    removeContextMenu();
+                    trigger.focus({ preventScroll: true });
+                    break;
+                case 'Enter':
+                case ' ':
+                    event.target.click();
+                    break;
+                case 'ArrowDown':
+                    options[(index + 1) % options.length].focus();
+                    break;
+                case 'ArrowUp':
+                    options[(index - 1 + options.length) % options.length].focus();
+                    break;
+                default:
+                    return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+        });
+        menu.addEventListener('focusout', (event) => {
+            if (event.relatedTarget && !menu.contains(event.relatedTarget)) removeContextMenu();
+        });
+    }
     document.addEventListener('click', removeContextMenu, {once: true});
 }
 
 function removeContextMenu() {
+    document.removeEventListener('click', removeContextMenu);
     const menu = document.querySelector('.context-menu');
     if (menu) menu.remove();
 }
@@ -290,13 +358,26 @@ function updateCustomBubbleStyle(chatId, css, enabled) {
     const existingStyles = document.querySelectorAll(`.${STYLE_TAG_CLASS}, style[id^="custom-bubble-style-for-"]`);
     existingStyles.forEach(el => el.remove());
 
-    if (!enabled || !css) return;
-
     // 获取 chat 对象以支持模板变量
     let chat = null;
     if (typeof db !== 'undefined') {
         chat = db.characters.find(c => c.id === chatId) || db.groups.find(g => g.id === chatId);
     }
+
+    // Existing text bubbles can still carry the built-in inline palette when switching CSS in the editor.
+    const room = document.getElementById('chat-room-screen');
+    if (chat && room?.hasAttribute('data-obr-previewing')) {
+        const theme = typeof colorThemes === 'undefined' ? null : colorThemes[chat.theme];
+        for (const bubble of room.querySelectorAll('.message-bubble:not(.html-bubble):has(.bubble-content)')) {
+            if (enabled && css) {
+                if (bubble.style.backgroundColor.startsWith('var(--ovo-night-')) bubble.style.removeProperty('background-color');
+                if (bubble.style.color.startsWith('var(--ovo-night-')) bubble.style.removeProperty('color');
+            } else if (typeof applyBuiltInBubbleColors === 'function' && !bubble.style.backgroundColor) {
+                applyBuiltInBubbleColors(bubble, theme, bubble.classList.contains('sent') ? 'sent' : 'received');
+            }
+        }
+    }
+    if (!enabled || !css) return;
 
     // 处理模板变量 ({{char_avatar}}, {{user_avatar}} 等)
     const processedCss = (typeof processTemplate === 'function' && chat) ? processTemplate(css, chat, { css: true }) : css;
@@ -333,12 +414,10 @@ function updateBubbleCssPreview(previewContainer, css, useDefault, theme) {
     });
 
     if (useDefault || !css) {
-        sentBubble.style.backgroundColor = theme.sent.bg;
-        sentBubble.style.color = theme.sent.text;
+        applyBuiltInBubbleColors(sentBubble, theme, 'sent');
         sentBubble.style.borderRadius = '18px';
         sentBubble.style.borderBottomRightRadius = '5px';
-        receivedBubble.style.backgroundColor = theme.received.bg;
-        receivedBubble.style.color = theme.received.text;
+        applyBuiltInBubbleColors(receivedBubble, theme, 'received');
         receivedBubble.style.borderRadius = '18px';
         receivedBubble.style.borderBottomLeftRadius = '5px';
     } else {
@@ -362,13 +441,13 @@ function setupHomeScreen() {
         renderFreeHomeScreen();
         return;
     }
-    const getIcon = (id) => db.customIcons[id] || defaultIcons[id].url;
+    const getIcon = (id) => resolveHomeImage(db.customIcons[id]) || defaultIcons[id].url;
     const getName = (id) => (db.customAppNames && db.customAppNames[id]) || defaultIcons[id].name;
     if (!db.insWidgetSettings) {
         db.insWidgetSettings = {
-            avatar1: 'https://i.postimg.cc/Y96LPskq/o-o-2.jpg',
+            avatar1: DEFAULT_INS_AVATAR1,
             bubble1: '„- ω -„',
-            avatar2: 'https://i.postimg.cc/GtbTnxhP/o-o-1.jpg',
+            avatar2: DEFAULT_INS_AVATAR2,
             bubble2: 'ｷ...✩'
         };
     }
@@ -414,13 +493,13 @@ function setupHomeScreen() {
                    <div class="app-grid-widget">
                         <div class="ins-widget">
                             <div class="ins-widget-row user">
-                                <img src="${insWidget.avatar1}" alt="Character Avatar" class="ins-widget-avatar" id="ins-widget-avatar-1">
+                                <img src="${resolveHomeImage(insWidget.avatar1)}" alt="Character Avatar" class="ins-widget-avatar" id="ins-widget-avatar-1">
                                 <div class="ins-widget-bubble" id="ins-widget-bubble-1" contenteditable="true">${insWidget.bubble1}</div>
                             </div>
                             <div class="ins-widget-divider"><span>୨୧</span></div>
                             <div class="ins-widget-row character">
                                 <div class="ins-widget-bubble" id="ins-widget-bubble-2" contenteditable="true">${insWidget.bubble2}</div>
-                                <img src="${insWidget.avatar2}" alt="User Avatar" class="ins-widget-avatar" id="ins-widget-avatar-2">
+                                <img src="${resolveHomeImage(insWidget.avatar2)}" alt="User Avatar" class="ins-widget-avatar" id="ins-widget-avatar-2">
                             </div>
                         </div>
                    </div>
@@ -465,6 +544,11 @@ function setupHomeScreen() {
                     <img src="${getIcon('biekan-app')}" alt="MCP" class="icon-img">
                     <span class="app-name">${getName('biekan-app')}</span>
                 </a>
+                ${Object.keys(HOME_PLACEHOLDER_APPS).map(id => `
+                    <a href="#" class="app-icon" data-target="${id}">
+                        <img alt="" class="icon-img">
+                        <span class="app-name"></span>
+                    </a>`).join('')}
              </div>
         </div>
 
@@ -480,6 +564,11 @@ function setupHomeScreen() {
         <a href="#" class="app-icon" data-action="magic-room-app"><img src="${getIcon('magic-room-screen')}" alt="魔法屋" class="icon-img"></a>
     </div>`;
     homeScreen.innerHTML = homeScreenHTML;
+    for (const id of Object.keys(HOME_PLACEHOLDER_APPS)) {
+        const entry = homeScreen.querySelector(`[data-target="${id}"]`);
+        entry.querySelector('img').src = getIcon(id);
+        entry.querySelector('.app-name').textContent = getName(id);
+    }
 
     const polaroidImage = db.homeWidgetSettings?.polaroidImage;
     if (polaroidImage) {
@@ -503,22 +592,6 @@ function setupHomeScreen() {
     /* 外观设置：点击进入页面，由 showScreen 时调用 renderAppearanceSettingsScreen */
     document.querySelector('[data-target="world-book-screen"]').addEventListener('click', renderWorldBookList);
     document.querySelector('[data-target="customize-screen"]').addEventListener('click', renderCustomizeForm);
-    document.querySelector('[data-target="tutorial-screen"]').addEventListener('click', () => {
-        renderTutorialContent();
-        
-        // 绑定全局消息弹窗开关事件
-        const bgToastEl = document.getElementById('setting-bg-toast-enabled');
-        if (bgToastEl) {
-            bgToastEl.checked = db.globalToastEnabled !== false;
-            bgToastEl.onchange = async (e) => {
-                db.globalToastEnabled = e.target.checked;
-                await saveData();
-                if (typeof showToast === 'function') {
-                    showToast(e.target.checked ? '已开启全局消息弹窗' : '已关闭全局消息弹窗');
-                }
-            };
-        }
-    });
     document.querySelector('[data-action="biekan-app"]')?.addEventListener('click', (e) => { e.preventDefault(); if (window.McpManager) window.McpManager.open(); });
     document.querySelector('[data-action="magic-room-app"]')?.addEventListener('click', (e) => { 
         e.preventDefault(); 
@@ -712,6 +785,7 @@ function updateClock() {
     const peekDateDisplay = document.getElementById('peek-date-display');
     if (peekTimeDisplay) peekTimeDisplay.textContent = timeString;
     if (peekDateDisplay) peekDateDisplay.textContent = dateString;
+    window.OVOCoupleSpace?.updateClock(timeString);
 }
 
 function updatePageIndicator(index) {
@@ -722,7 +796,7 @@ function updatePageIndicator(index) {
 }
 
 function applyWallpaper(url) {
-    if (homeScreen) homeScreen.style.backgroundImage = `url(${url})`;
+    setWallpaperBackground(homeScreen, url, 'wallpaper');
 }
 
 async function applyHomeScreenMode(mode) {
@@ -737,6 +811,7 @@ async function applyHomeScreenMode(mode) {
 
 async function applyGlobalFont(fontUrl) {
     const fontName = 'CustomGlobalFont';
+    const customFontRule = `:root { --font-family: '${fontName}', var(--system-font-family); }`;
     
     document.fonts.forEach(font => {
         if (font.family === fontName) {
@@ -770,18 +845,18 @@ async function applyGlobalFont(fontUrl) {
                 const fontFace = new FontFace(fontName, bufferToLoad);
                 const loadedFont = await fontFace.load();
                 document.fonts.add(loadedFont);
-                styleElement.innerHTML = `:root { --font-family: '${fontName}', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
+                styleElement.textContent = customFontRule;
             } catch (error) {
                 console.error('Failed to load local font:', error);
-                styleElement.innerHTML = `:root { --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
+                styleElement.textContent = '';
             }
         } else {
-            styleElement.innerHTML = `:root { --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
+            styleElement.textContent = '';
         }
     } else if (fontUrl && !fontUrl.startsWith('local')) {
-        styleElement.innerHTML = `@font-face { font-family: '${fontName}'; src: url('${fontUrl}'); } :root { --font-family: '${fontName}', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
+        styleElement.textContent = `@font-face { font-family: '${fontName}'; src: url('${fontUrl}'); } ${customFontRule}`;
     } else {
-        styleElement.innerHTML = `:root { --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }`;
+        styleElement.textContent = '';
     }
 }
 

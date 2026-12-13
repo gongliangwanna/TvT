@@ -3,7 +3,7 @@ function normalizeCallResponseContent(content) {
     if (!Array.isArray(content)) return '';
     return content.map(part => {
         if (typeof part === 'string') return part;
-        if (!part || typeof part !== 'object') return '';
+        if (!part || typeof part !== 'object' || part.thought || /^(thinking|reasoning)$/.test(part.type)) return '';
         return typeof part.text === 'string' ? part.text
             : (typeof part.content === 'string' ? part.content : '');
     }).join('');
@@ -16,12 +16,13 @@ function extractCallResponseText(payload, provider, useDelta = false) {
     }
     if (typeof extractAiProviderResponse === 'function') {
         const normalized = extractAiProviderResponse(payload, provider, useDelta);
-        if (normalized.content) return normalized.content;
+        const text = normalizeCallResponseContent(normalized.content);
+        if (text) return text;
     }
 
     const geminiText = (payload.candidates || []).map(candidate => {
         const parts = candidate && candidate.content && candidate.content.parts;
-        return Array.isArray(parts) ? parts.map(part => part && part.text || '').join('') : '';
+        return Array.isArray(parts) ? normalizeCallResponseContent(parts) : '';
     }).join('');
     if (provider === 'gemini' || geminiText) return geminiText;
 
@@ -148,10 +149,11 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     }
     if (url.endsWith('/')) url = url.slice(0, -1);
 
+    const callMessages = (callContext || []).filter(isOutboundHistoryMessage);
     if (chat.memoryMode === 'vector' && typeof prepareVectorMemoryContext === 'function') {
         try {
-            const callQuery = (callContext || []).slice(-6)
-                .map(message => `${message.role === 'user' ? (chat.myName || '用户') : (chat.realName || '角色')}: ${message.content || ''}`)
+            const callQuery = callMessages.slice(-6)
+                .map(message => `${message.role === 'user' ? (chat.myName || '用户') : (chat.realName || '角色')}: ${stripOutboundImageData(message.content)}`)
                 .join('\n');
             await prepareVectorMemoryContext(chat, { queryText: callQuery || undefined });
         } catch (error) {
@@ -159,20 +161,20 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
         }
     }
 
+    const historyContext = createOutboundHistoryContext(apiConfig);
     // 1. 构建 System Prompt
     const now = new Date();
-    let currentTime = `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    if (chat.enableDynamicTimezone && chat.charTimezone) {
-        const tzTime = getLocalTimeInTimezone(chat.charTimezone);
-        if (tzTime) currentTime = tzTime;
-    }
+    const roleTime = chat.enableDynamicTimezone && chat.charTimezone ? getLocalTimeInTimezone(chat.charTimezone) : '';
+    const deviceTime = `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const timeSentence = chat.enableDynamicTimezone && !roleTime
+        ? '当地时间按人设与剧情判断。' : `现在是 ${roleTime || deviceTime}。`;
     
     // 获取世界书（包含全局）
     const { before: worldBooksBefore, middle: worldBooksMiddle, after: worldBooksAfter } = getActiveWorldBooksContents(chat);
 
     let systemPrompt = `你正在一个名为“404”的线上聊天软件中扮演一个角色，正在与${chat.myName}进行${callType === 'video' ? '视频' : '语音'}通话。请严格遵守以下规则：\n`;
     systemPrompt += `核心规则：\n`;
-    systemPrompt += `A. 当前时间：现在是 ${currentTime}。你应知晓当前时间，但除非对话内容明确相关，否则不要主动提及或评论时间（例如，不要催促我睡觉）。\n`;
+    systemPrompt += `A. 当前时间：${timeSentence}你应知晓当前时间，但除非对话内容明确相关，否则不要主动提及或评论时间（例如，不要催促我睡觉）。\n`;
     if (!db.apiSettings || db.apiSettings.onlineRoleEnabled !== false) {
         systemPrompt += `B. 纯线上互动：这是一个完全虚拟的线上聊天。你扮演的角色和我之间没有任何线下关系。严禁提出任何关于线下见面、现实世界互动或转为其他非本平台联系方式的建议。你必须始终保持在线角色的身份。\n\n`;
     } else {
@@ -205,6 +207,8 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     systemPrompt += `</user_settings>\n`
     const nicknameNarration = window.CharacterProfile?.nicknamePrompt(chat);
     if (nicknameNarration) systemPrompt += `${nicknameNarration}\n`;
+    const tavernStory = window.OvoTavernBridge?.active(chat, 'private');
+    if (tavernStory) systemPrompt += `${window.OvoTavernBridge.prompt(tavernStory, true)}\n`;
     
     if (window.WeatherService) {
         const charWeather = await window.WeatherService.getCharacterWeatherPrompt(chat);
@@ -241,25 +245,18 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
 
     // --- 注入最近聊天记录 ---
     const maxMemory = chat.maxMemory || 20;
-    let recentHistory = chat.history.filter(message => !message.isUserNicknameNotice).slice(-maxMemory);
+    const callHistory = window.OvoTavernBridge?.filterHistory(chat, chat.history, tavernStory) || chat.history;
+    let recentHistory = callHistory.filter(message => !message.isUserNicknameNotice).slice(-maxMemory);
     
     // 使用通用过滤函数
     if (typeof filterHistoryForAI === 'function') {
         recentHistory = filterHistoryForAI(chat, recentHistory);
     }
     // 再次过滤掉不应进入上下文的消息
-    recentHistory = recentHistory.filter(m => !m.isContextDisabled);
+    recentHistory = recentHistory.filter(m => isOutboundHistoryMessage(m) && !m.isContextDisabled);
 
     if (recentHistory.length > 0) {
-        const historyText = recentHistory.map(m => {
-            // 简单清理内容中的特殊标签，避免干扰
-            let content = m.content;
-            // 如果是多模态消息(parts)，提取文本
-            if (m.parts && m.parts.length > 0) {
-                content = m.parts.map(p => p.text || '[图片]').join('');
-            }
-            return content;
-        }).join('\n');
+        const historyText = recentHistory.map(historyContext.messageText).join('\n');
 
         systemPrompt += `<recent_chat_context>\n`;
         systemPrompt += `这是通话前的文字聊天记录（仅供参考背景，请勿重复回复，基于此背景进行自然的实时通话）：\n`;
@@ -270,7 +267,11 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     systemPrompt += `【重要规则】\n`;
     systemPrompt += `1. 这是实时通话，请保持口语化，模拟真人的说话习惯，语气自然。\n`;  
     systemPrompt += `${callType === 'video' ? '你需要同时描述画面/环境音和你的语音内容。' : '你需要描述环境音和你的语音内容。'}\n`;
-    systemPrompt += `2. 描述画面/环境音时，请使用描述性语言，第三人称视角，客观平然。`;
+    const sceneLabel = callType === 'video' ? '画面/环境音' : '环境音';
+    const speaker = chat.realName ? chat.realName + '的' : '';
+    systemPrompt += `2. 每轮至少写一条简短的${sceneLabel}旁白和一条声音消息。旁白独占一行，和台词自然穿插。语音通话只写听得见的声音、停顿或语气，不写看不见的动作。\n`;
+    systemPrompt += `旁白用第三人称，涉及人物时只用已设定的姓名，缺少姓名时以声音或环境为主语，不用人称代词或身份代称。不要替通话另一方发言。\n`;
+    systemPrompt += `说话时每个自然停顿或话题各用一条声音消息，多句对话分条输出，不把整段台词塞在同一条里。每条单独一行，译文紧跟对应原文。\n`;
 
     if (chat.bilingualModeEnabled) {
         systemPrompt += `\n3. 【双语模式】\n`;
@@ -287,11 +288,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     }
 
     // === 视频通话生图模式 ===
-    const _vcNaiEnabled = chat.vcNovelAiEnabled && db.novelAiSettings && db.novelAiSettings.enabled && (db.novelAiSettings.token || db.novelAiSettings.authMode === 'none') && callType === 'video';
-    const _vcGptDrawEnabled = chat.vcGptDrawEnabled && db.gptImageSettings && db.gptImageSettings.enabled && db.gptImageSettings.url && db.gptImageSettings.key && callType === 'video';
-    const _vcGoogleEnabled = chat.vcGoogleImageEnabled && db.googleImageSettings?.enabled && db.googleImageSettings?.key && callType === 'video';
-    const _vcStabilityEnabled = chat.vcStabilityImageEnabled && db.stabilityImageSettings?.enabled && db.stabilityImageSettings?.key && callType === 'video';
-    const _vcImageEnabled = _vcNaiEnabled || _vcGptDrawEnabled || _vcGoogleEnabled || _vcStabilityEnabled;
+    const _vcImageEnabled = callType === 'video' && getVideoCallImageProviders(chat).length > 0;
     if (_vcImageEnabled) {
         systemPrompt += `\n【视频通话生图模式】\n`;
         systemPrompt += `你正在视频通话中，每次回复时你必须额外输出一条 [${chat.realName}的画面生图：{{english, danbooru, tags}}] 来描述当前视频画面中你的样子。\n`;
@@ -305,50 +302,43 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     if (_vcImageEnabled) {
         systemPrompt += `[${chat.realName}的画面生图：{{english, danbooru, tags}}]（每次必须恰好输出一条）\n`;
     }
-    systemPrompt += `${callType === 'video' ? `[${chat.realName}的画面/环境音：描述画面动作或环境声音]\n[${chat.realName}的声音：${chat.realName}说话的内容]` : `[${chat.realName}的环境音：描述环境声音]\n[${chat.realName}的声音：${chat.realName}说话的内容]`}\n`;
+    systemPrompt += `[${speaker}${sceneLabel}：${callType === 'video' ? '简短的画面或环境声音' : '简短的环境声音或语气'}]\n[${speaker}声音：第一句台词]\n[${speaker}声音：停顿后的下一句台词（有后续时）]\n`;
 
     // 2. 构建消息历史
     // 将 callContext 转换为 API 格式
-    const messages = [{role: 'system', content: systemPrompt}];
+    const recentContext = historyContext.finish(systemPrompt);
+    const messages = [{ role: 'system', content: recentContext.content }];
+    if (recentContext.images.length) messages.push({ role: 'user', content: recentContext.images });
     
     // 获取真实摄像头截图（如果有）
     const capturedFrame = (typeof VideoCallModule !== 'undefined' && VideoCallModule.state.lastCapturedFrame) ? VideoCallModule.state.lastCapturedFrame : null;
 
-    callContext.forEach((msg, idx) => {
+    // 开场白只保存在通话记录中。补回接通事件，避免历史以模型发言开头。
+    const turns = [];
+    if (!callMessages.length || callMessages[0].role === 'ai') {
+        turns.push({ role: 'user', content: callType === 'video' ? '（视频通话已接通。）' : '（语音通话已接通。）' });
+    }
+    for (const msg of callMessages) {
         const role = msg.role === 'ai' ? 'assistant' : 'user';
-        let content = msg.content;
-        
-        // 去掉可能存在的首尾括号，避免双重括号
-        let cleanContent = msg.content.replace(/^\[\s*|\s*\]$/g, '');
-
-        if (msg.role === 'user') {
-            if (msg.type === 'visual') {
-                content = `[${chat.myName}的画面/环境音：${cleanContent}]`;
-            } else if (msg.type === 'voice') {
-                content = `[${chat.myName}的声音：${cleanContent}]`;
-            }
-        } else if (msg.role === 'ai') {
-            if (msg.type === 'visual') {
-                content = `[${chat.realName}的画面/环境音：${cleanContent}]`;
-            } else {
-                content = `[${chat.realName}的声音：${cleanContent}]`;
-            }
+        const name = role === 'assistant' ? chat.realName : chat.myName;
+        let content = stripOutboundImageData(msg.content);
+        if (msg.type === 'visual' || msg.type === 'voice') {
+            const label = msg.type === 'visual' ? sceneLabel : '声音';
+            content = `[${name ? name + '的' : ''}${label}：${content.replace(/^\[\s*|\s*\]$/g, '')}]`;
         }
-
-        // 在最后一条用户消息上附加摄像头截图
-        const isLastUserMsg = msg.role === 'user' && idx === callContext.length - 1;
-        if (isLastUserMsg && capturedFrame && realCameraActive) {
-            messages.push({
-                role,
-                content: [
-                    { type: 'text', text: content },
-                    { type: 'image_url', image_url: { url: capturedFrame } }
-                ]
-            });
-        } else {
-            messages.push({role, content});
-        }
-    });
+        // 同一轮的旁白和台词按行保留，兼容要求双方轮流发言的服务。
+        const prev = turns.at(-1);
+        if (prev?.role === role) prev.content += '\n' + content;
+        else turns.push({ role, content });
+    }
+    const last = turns.at(-1);
+    if (last?.role === 'user' && capturedFrame && realCameraActive) {
+        last.content = [
+            { type: 'text', text: last.content },
+            { type: 'image_url', image_url: { url: capturedFrame } }
+        ];
+    }
+    messages.push(...turns);
 
     // === 插入 CoT 序列 (如果开启) ===
     let useCharCot = false;
@@ -385,12 +375,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
 
             // 3. 插入 Prefill (预填/强塞)
             const quickReply = db.apiSettings && db.apiSettings.quickReplyEnabled;
-            messages.push({
-                role: 'assistant',
-                content: quickReply
-                    ? '<thinking>\n跳过cot，专注回复\n</thinking>\n[finire]'
-                    : '<thinking>'
-            });
+            messages.push(buildCotReplyPrefill(quickReply));
         }
     }
     // ===============================
@@ -410,6 +395,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
         model: model,
         messages: outgoingMessages,
         stream: streamEnabled,
+        ...(typeof prepareAiProviderRequest === 'function' && { __ovoOutboundHistoryImages: true }),
         temperature: 0.7 // 通话稍微低一点，保持稳定
     };
     if (activeCotRuntime?.nativeThinking) requestBody.__ovoThinking = activeCotRuntime.nativeThinking;
@@ -424,7 +410,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     const fallbackBody = provider === 'gemini' ? {
         contents: configuredMessages.filter(message => message.role !== 'system').map(message => ({
             role: message.role === 'assistant' ? 'model' : 'user',
-            parts: Array.isArray(message.content) ? message.content.map(part => part.type === 'text' ? { text: part.text } : part).filter(Boolean) : [{ text: message.content }]
+            parts: Array.isArray(message.content) ? message.content.map(part => normalizeMultimodalPart(part, 'gemini')) : [{ text: message.content }]
         })),
         system_instruction: { parts: [{ text: configuredMessages.filter(message => message.role === 'system').map(message => message.content).join('\n\n') }] },
         generationConfig: { temperature: requestBody.temperature }
@@ -444,15 +430,20 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
     });
 
     try {
-        const sendPrepared = (targetEndpoint, targetHeaders, targetBody) => fetch(targetEndpoint, {
+        const sendPrepared = ({ endpoint: targetEndpoint, headers: targetHeaders, body: targetBody }) => fetch(targetEndpoint, {
             method: 'POST',
             headers: targetHeaders,
             body: JSON.stringify(targetBody),
             signal: options.signal
         });
+        const sendCandidate = (prepared, settings, stream) => typeof sendWithReplyPrefillRetry === 'function'
+            ? sendWithReplyPrefillRetry(prepared, sendPrepared,
+                mode => prepareAiProviderRequest(settings, unpreparedRequestBody, prepared.headers, prepared.endpoint, stream,
+                    { mode, simulatedText: activeCotRuntime?.simulatedPrefillContent }), activeCotRuntime)
+            : sendPrepared(prepared);
         let response;
         const triedRoleFallbacks = new Set();
-        try { response = await sendPrepared(endpoint, headers, requestBody); }
+        try { response = await sendCandidate(preparedRequest, apiConfig, streamEnabled); }
         catch (error) {
             if (!apiConfig._roleBinding || options.signal?.aborted) throw error;
             let lastError = error;
@@ -461,7 +452,7 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
                 try {
                     const fallbackStream = fallbackConfig.streamEnabled ?? streamEnabled;
                     const next = prepareAiProviderRequest(fallbackConfig, unpreparedRequestBody, getApiConfigHeaders(fallbackConfig), getApiConfigEndpoint(fallbackConfig, fallbackStream), fallbackStream);
-                    response = await sendPrepared(next.endpoint, next.headers, next.body);
+                    response = await sendCandidate(next, fallbackConfig, fallbackStream);
                     if (response.ok) { streamEnabled = fallbackStream; provider = next.provider; apiConfig = { ...fallbackConfig, _roleBinding: { ...fallbackConfig._roleBinding, usedFallback: true } }; break; }
                 } catch (nextError) { lastError = nextError; if (options.signal?.aborted) throw nextError; }
             }
@@ -469,17 +460,6 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
         }
 
         if (!response.ok) {
-            let failureMode = activeCotRuntime?.prefillFailure;
-            if (response.status === 400 && failureMode === 'ask') failureMode = await resolveCotPerRequestChoice('预填不兼容处理', ['retry_without', 'retry_simulated', 'error']);
-            if (response.status === 400 && (failureMode === 'retry_without' || failureMode === 'retry_simulated')) {
-                const retryBody = JSON.parse(JSON.stringify(unpreparedRequestBody));
-                const retryLast = retryBody.messages && retryBody.messages[retryBody.messages.length - 1];
-                if (retryLast?.role === 'assistant') retryBody.messages.pop();
-                if (failureMode === 'retry_simulated') retryBody.messages.push({ role: 'user', content: activeCotRuntime.simulatedPrefillContent });
-                const retryPrepared = prepareAiProviderRequest(apiConfig, retryBody, getApiConfigHeaders(apiConfig), getApiConfigEndpoint(apiConfig, streamEnabled), streamEnabled);
-                response = await sendPrepared(retryPrepared.endpoint, retryPrepared.headers, retryPrepared.body);
-                provider = retryPrepared.provider;
-            }
             if (!response.ok) {
                 const fallbacks = typeof getApiFallbackConfigsForFeature === 'function' ? getApiFallbackConfigsForFeature(callFeature, apiConfig._nodeId || '', apiConfig) : [];
                 for (const fallbackConfig of fallbacks) {
@@ -487,98 +467,32 @@ async function getCallReply(chat, callType, callContext, onStreamUpdate, options
                     try {
                         const fallbackStream = apiConfig._roleBinding ? fallbackConfig.streamEnabled ?? streamEnabled : streamEnabled;
                         const fallbackPrepared = prepareAiProviderRequest(fallbackConfig, unpreparedRequestBody, getApiConfigHeaders(fallbackConfig), getApiConfigEndpoint(fallbackConfig, fallbackStream), fallbackStream);
-                        response = await sendPrepared(fallbackPrepared.endpoint, fallbackPrepared.headers, fallbackPrepared.body);
+                        response = await sendCandidate(fallbackPrepared, fallbackConfig, fallbackStream);
                         if (response.ok) { streamEnabled = fallbackStream; provider = fallbackPrepared.provider; apiConfig = { ...fallbackConfig, _roleBinding: fallbackConfig._roleBinding ? { ...fallbackConfig._roleBinding, usedFallback: true } : undefined }; break; }
                     } catch (nextError) { if (!apiConfig._roleBinding || options.signal?.aborted) throw nextError; }
                 }
             }
-            if (!response.ok) throw new Error(`API Error: ${response.status} ${await response.text()}`);
+            if (!response.ok) throw Object.assign(new Error('通话请求失败'), { status: response.status });
         }
 
-        if (!streamEnabled) {
-            const data = await response.json();
-            const extracted = typeof extractAiProviderResponse === 'function' ? extractAiProviderResponse(data, provider) : { content: '', reasoning: '' };
-            let text = extracted.content || extractCallResponseText(data, provider, false);
-            if (extracted.reasoning) text = `<thinking>${extracted.reasoning}</thinking>\n${text}`;
-            if (chat._cotTagStart && chat._cotTagEnd && chat._cotTagStart !== '<thinking>') text = text.split(chat._cotTagStart).join('<thinking>').split(chat._cotTagEnd).join('</thinking>');
-            if (!text && provider !== 'gemini' && (!data.choices || !data.choices.length)) {
-                console.error("Invalid API Response Structure:", {
-                    provider,
-                    topLevelKeys: data && typeof data === 'object' ? Object.keys(data) : []
-                });
-                throw new Error("API返回数据格式异常，缺少可识别的回复字段");
-            }
-
-            // === CoT 处理：补全开头，提取思考，净化输出 ===
-            let useCharCot = false;
-            if (chat.cotSettings && chat.cotSettings.enabled) {
-                useCharCot = true;
-            }
-            const currentCotEnabled = useCharCot ? chat.cotSettings.callEnabled : (db.cotSettings && db.cotSettings.callEnabled);
-            
-            if (currentCotEnabled && text) {
-                // 1. 补全开头 (如果被 Prefill 吃掉)
-                if (!text.trim().startsWith('<thinking>') && text.includes('</thinking>')) {
-                    text = '<thinking>' + text;
-                }
-                
-                // 2. 提取并移除思考内容
-                const thinkingMatch = text.match(/<thinking>([\s\S]*?)<\/thinking>/);
-                if (thinkingMatch) {
-                    console.log('[VideoCall CoT] Thinking removed:', { length: thinkingMatch[1].length });
-                    // 移除思考标签及内容
-                    text = text.replace(/<thinking>[\s\S]*?<\/thinking>/, "").trim();
-                }
-                
-                // 3. 移除 [incipere] (如果有残留)
-                text = text.replace(/\[incipere\]/g, "");
-            }
-            // =============================================
-
-            console.log('[VideoCall] Response parsed:', { provider, textLength: text.length, streamed: false });
-            // 一次性回调
-            onStreamUpdate(text);
-            return text;
-        } else {
-            console.log('[VideoCall] Stream started (Background Mode)...');
-            let buffer = await readCallStreamResponse(response, provider);
-            if (chat._cotTagStart && chat._cotTagEnd && chat._cotTagStart !== '<thinking>') buffer = buffer.split(chat._cotTagStart).join('<thinking>').split(chat._cotTagEnd).join('</thinking>');
-
-            console.log('[VideoCall] Stream collected:', { provider, textLength: buffer.length });
-
-            // === CoT 处理：补全开头，提取思考，净化输出 ===
-            let useCharCotStream = false;
-            if (chat.cotSettings && chat.cotSettings.enabled) {
-                useCharCotStream = true;
-            }
-            const currentCotEnabledStream = useCharCotStream ? chat.cotSettings.callEnabled : (db.cotSettings && db.cotSettings.callEnabled);
-
-            if (currentCotEnabledStream && buffer) {
-                // 1. 补全开头 (如果被 Prefill 吃掉)
-                if (!buffer.trim().startsWith('<thinking>') && buffer.includes('</thinking>')) {
-                    buffer = '<thinking>' + buffer;
-                }
-                
-                // 2. 提取并移除思考内容
-                const thinkingMatch = buffer.match(/<thinking>([\s\S]*?)<\/thinking>/);
-                if (thinkingMatch) {
-                    console.log('[VideoCall CoT] Thinking removed:', { length: thinkingMatch[1].length });
-                    // 移除思考标签及内容
-                    buffer = buffer.replace(/<thinking>[\s\S]*?<\/thinking>/, "").trim();
-                }
-                
-                // 3. 移除 [incipere] (如果有残留)
-                buffer = buffer.replace(/\[incipere\]/g, "");
-            }
-
-            // 流结束后一次性回调
-            onStreamUpdate(buffer);
-            return buffer;
+        let text = streamEnabled
+            ? await readCallStreamResponse(response, provider)
+            : extractCallResponseText(await response.json(), provider);
+        if (chat._cotTagStart && chat._cotTagEnd && chat._cotTagStart !== '<thinking>') {
+            text = text.split(chat._cotTagStart).join('<thinking>').split(chat._cotTagEnd).join('</thinking>');
         }
+        // 有些服务已预填思考起始标签，只返回结尾。先去掉思考，再解析任何通话标签。
+        text = text.replace(/<(thinking|think|analysis)>[\s\S]*?<\/\1>/gi, '')
+            .replace(/^[\s\S]*?<\/(?:thinking|think|analysis)>/i, '')
+            .replace(/<(?:thinking|think|analysis)>[\s\S]*$/i, '')
+            .replace(/\[(?:incipere|finire)\]/gi, '').trim();
+        onStreamUpdate(text);
+        return text;
     } catch (e) {
-        if (e && e.name === 'AbortError') return null;
-        console.error("Call API Error:", e);
-        showToast("通话连接不稳定...");
+        if (options.signal?.aborted) return null;
+        const reason = e.status ? '通话服务返回错误 ' + e.status
+            : e.name === 'SyntaxError' ? '通话回复格式异常' : '通话连接失败';
+        showToast(reason + '，请点头像重试');
         return null;
     }
 }
@@ -627,8 +541,9 @@ async function generateCallSummary(chat, callContext) {
         prompt += `</memoir>\n\n`;
     }
 
+    const historyContext = createOutboundHistoryContext(apiConfig);
     prompt += `通话记录：\n`;
-    prompt += `${callContext.map(m => `${m.role === 'ai' ? chat.realName : chat.myName} (${m.type}): ${m.content}`).join('\n')}\n\n`;
+    prompt += `${callContext.filter(isOutboundHistoryMessage).map(m => `${m.role === 'ai' ? chat.realName : chat.myName} (${m.type}): ${historyContext.messageText(m, { preserveContent: true })}`).join('\n')}\n\n`;
 
     prompt += `要求：\n`;
     prompt += `1. 第三人称叙述。\n`;
@@ -636,11 +551,13 @@ async function generateCallSummary(chat, callContext) {
     prompt += `3. **无升华**：不要进行价值升华、感悟或总结性评价，仅记录发生了什么。\n`;
     prompt += `4. 不要包含“通话记录如下”等废话，直接输出总结内容。\n`;
 
-    const messages = [{role: 'user', content: prompt}];
+    const { content, images } = historyContext.finish(prompt);
+    const messages = [{ role: 'user', content: images.length ? [{ type: 'text', text: content }, ...images] : content }];
     
     const requestBody = {
         model: model,
         messages: messages,
+        ...(images.length && { __ovoOutboundHistoryImages: true }),
         stream: false
     };
     const endpoint = (provider === 'gemini') ? `${url}/v1beta/models/${model}:generateContent?key=${getRandomValue(key)}` : `${url}/v1/chat/completions`;
