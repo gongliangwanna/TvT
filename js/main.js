@@ -15,6 +15,7 @@ if ('serviceWorker' in navigator) {
 
 const init = async () => {
     await loadData();
+    window.OvoVeo?.resume();
     try {
         await applyRestoredSelfHostedPreferences();
     } catch (error) {
@@ -56,7 +57,7 @@ const init = async () => {
         if (navLink) {
             e.preventDefault();
             const target = navLink.getAttribute('data-target');
-            if (target === 'read-together-app' || target === 'couple-space-app') {
+            if (target === 'api-call-inspector-screen' || target === 'read-together-app' || target === 'couple-space-app') {
                 switchScreen(target);
                 return;
             }
@@ -302,9 +303,10 @@ let globalRescueLastClickTime = 0;
 function setupGlobalRescueGesture() {
     const CLICK_TIMEOUT = 400; // 400ms 间隔
     const ignoredControls = '#ovo-bg-panel, #ovo-notify-scope-picker, .ovo-tavern-dialog, .moments-publish-window, .moments-image-window, '
+        + '#menu-check-stickers-btn, #sticker-check, #sticker-check-confirm, '
         + '#moments-manage-btn, .moments-manage-bar, .moments-post-check, '
         + '#character-relationships-entry, #character-relationships-screen, .reading-dialog, .reading-shelf button, '
-        + '#couple-space-app button, #couple-space-dialog';
+        + '#couple-space-app button, #couple-space-dialog, #api-call-inspector-screen button, .ac-dialog';
 
     document.addEventListener('click', (e) => {
         if (e.target.closest?.(ignoredControls)) {

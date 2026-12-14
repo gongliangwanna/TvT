@@ -385,6 +385,7 @@ const MomentsPublishing = (() => {
             '',
             '只写打算发布的内容。可以只写一项，也可以把多项写进同一条动态。没有正文就省略正文行。'
         ];
+        if (character.imageFaceLock?.enabled) lines.push('生图时若画面包含发布者本人，在画面描述末尾加 ovo_subject_self，否则加 ovo_subject_other。');
         if (allowFiles && window.OvoChatFiles?.enabled(character)) lines.push(
             '',
             '动态里也可以发文件。每份文件单独写一行，放在 [发动态] 和 [结束动态] 之间。可以只发文件，也可以和其他内容一起发。',
@@ -459,7 +460,7 @@ const MomentsPublishing = (() => {
         const service = window.TTSService;
         const voice = window.VoiceSelector?.getVoiceConfig(character.id);
         if (!service?.isConfigured() || !voice?.voiceId) throw new Error('角色语音未配置');
-        const url = await service.synthesize(text, voice.voiceId, voice.language, { speed: voice.speed });
+        const url = await service.synthesize(text, voice.voiceId, voice.language, { speed: voice.speed, inspectAction: '生成朋友圈语音', inspectChat: character });
         const blob = await window.OvoFileDownload.readMedia(url, 'audio');
         const data = await new Promise((resolve, reject) => {
             const reader = new FileReader();
@@ -478,9 +479,11 @@ const MomentsPublishing = (() => {
             case '文字图': return { type: 'text-image', description: value };
             case '语音': return voiceMedia(character, value);
             case '生图': {
-                const result = await generateImageDispatch(value, signal);
+                const parsed = window.OvoFaceLock?.parsePrompt(value, false);
+                const attempts = window.OvoFaceLock?.captureAttempts(character, parsed?.subject);
+                const result = await generateImageDispatch(parsed?.prompt ?? value, signal, attempts, { path:'朋友圈 › 生成配图', chat:character });
                 if (!imageSource(result.imageUrl)) throw new Error('无法读取生成的图片');
-                return { type: 'image', name: '动态图片', data: result.imageUrl, description: value };
+                return { type: 'image', name: '动态图片', data: result.imageUrl, description: parsed?.prompt ?? value };
             }
         }
     }
@@ -518,7 +521,10 @@ const MomentsPublishing = (() => {
                     const entry = await rolePostMedia(item, character, stickers, signal);
                     if (entry) media.push(entry);
                     else missing = true;
-                } catch { missing = true; }
+                } catch (error) {
+                    missing = true;
+                    if (item.kind === '生图' && !signal?.aborted) window.showImageFailure?.(error, { chat: character, source: '动态' });
+                }
             }
             let published = false;
             await updateStoredMoments(current => {
@@ -991,7 +997,7 @@ const MomentsPublishing = (() => {
             temperature: config.temperature ?? 0.85
         };
         const response = await fetchAiResponse(config, body, getApiConfigHeaders(config),
-            getApiConfigEndpoint(config, config.streamEnabled), false, { allowRoleFallback: false, signal });
+            getApiConfigEndpoint(config, config.streamEnabled), false, { allowRoleFallback: false, signal }, { path: '朋友圈 › ' + (replyOnly ? '回复动态评论' : '生成动态评论'), chat: character, taskId: post.id });
         signal.throwIfAborted();
         if (!response?.trim()) throw new Error('没有收到评论正文');
         const comments = [];

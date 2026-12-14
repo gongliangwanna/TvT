@@ -1,7 +1,7 @@
 // Service Worker - 应用壳离线恢复与系统推送通知
 try {
     // A new import URL also reaches users whose older page still uses the default HTTP cache policy.
-    importScripts('./sw-assets.js?ovo-manifest=tavern-f2ae19cd22fdce0d');
+    importScripts('./sw-assets.js?ovo-manifest=tavern-e928b3ecce458556');
 } catch (error) {
     console.warn('Service worker asset manifest unavailable:', error);
 }

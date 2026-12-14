@@ -155,8 +155,6 @@
                         <button type="button" class="btn btn-neutral" data-token-action="copy">复制诊断</button>
                         <button type="button" class="btn btn-neutral" data-token-action="all">检测全部</button>
                     </div>
-                    <h3 class="token-diagnostic-heading">请求记录</h3>
-                    <div id="token-request-ledger" class="token-method"></div>
                     <h3 class="token-diagnostic-heading">自检与模拟</h3>
                     <div class="token-actions">
                         <button type="button" class="btn btn-neutral" data-token-action="selftest">统计自检</button>
@@ -541,7 +539,7 @@
                     <div style="color: var(--ovo-night-text, #666); font-size: 14px;">点击选择文件 或 拖拽到此处</div>
                     <div style="color: var(--ovo-night-muted, #bbb); font-size: 12px; margin-top: 4px;">支持多选，可混合格式</div>
                 </div>
-                <input type="file" id="sticker-doc-import-file-input" multiple accept=".txt,.docx,.zip,.json,application/json" style="display:none;">
+                <input type="file" id="sticker-doc-import-file-input" multiple accept="text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/zip,application/json" style="display:none;">
                 <div id="sticker-doc-import-file-list" style="max-height: 180px; overflow-y: auto; margin-bottom: 15px;"></div>
                 <div style="display:flex; gap:10px;">
                     <button id="sticker-doc-import-start-btn" class="btn btn-primary" style="flex:1;" disabled>开始解析</button>

@@ -459,8 +459,20 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
         let forwarded = false;
 
         let groupInviteMessage = null;
+        let videoSent = null;
         for (const item of messages) {
             if (replyOptions.locationSignal?.aborted || replyOptions.shouldStop?.()) break;
+            if (item.type === 'text' && window.OvoVeo?.isCommand(item.content)) {
+                if (!videoSent && targetChatType === 'private' && !isCharBlockedMonologue) {
+                    const video = window.OvoVeo.fromReply(chat, item.content);
+                    if (video) {
+                        videoSent = video;
+                        chat.history.push(video);
+                        addReplyBubble(video);
+                    }
+                }
+                continue;
+            }
             if (targetChatType === 'private' && item.type === 'text' && window.CharacterGroupInvites) {
                 const invite = window.CharacterGroupInvites.readCommand(item.content, chat,
                     !groupInviteMessage && !isCharBlockedMonologue && !replyOptions.suppressAutoTasks && db.characters.find(character => character.id === targetChatId) === chat);
@@ -1093,6 +1105,9 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
             if (!saved && musicInviteMessage) chat.history = chat.history.filter(message => message !== musicInviteMessage);
         }
         if (!saved) return false;
+        if (videoSent && !isBackground && !replyOptions.suppressAutoTasks && !replyOptions.shouldStop?.()) {
+            window.OvoVeo.auto(chat, videoSent);
+        }
         if (momentsReply?.post && targetChatType === 'private' && replyOptions.allowMomentsPost &&
             !isCharBlockedMonologue && !replyOptions.serverJobId && !replyOptions.shouldStop?.()) {
             const items = momentsReply.post.map(item => {
@@ -1112,7 +1127,7 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
             try {
                 const history = typeof getChatRequestHistory === 'function'
                     ? getChatRequestHistory(views?.requestChat(chat, viewScope) || chat, 'private') : chat.history;
-                window.CharacterRelationships.afterReply(chat, history, chat.history.slice(relationshipHistoryStart), isBackground);
+                window.CharacterRelationships.afterReply(chat, history, chat.history.slice(relationshipHistoryStart), isBackground, replyOptions.inspectOp);
             } catch (error) {
                 console.warn('[CharacterRelationships] Could not read recent dialogue:', error.message);
             }
@@ -1139,19 +1154,19 @@ async function handleAiReplyContent(fullResponse, chat, targetChatId, targetChat
 
         // 回复全部结束后检查是否达到自动总结间隔，若达到则静默总结到完整区间（如 1-100）
         if (!replyOptions.suppressAutoTasks && typeof checkAndTriggerAutoJournal === 'function') {
-            setTimeout(() => checkAndTriggerAutoJournal(chat, replyOptions.requestRoundId), 500);
+            setTimeout(() => checkAndTriggerAutoJournal(chat, replyOptions.inspectOp || replyOptions.requestRoundId), 500);
         }
         if (!replyOptions.suppressAutoTasks && typeof checkAndTriggerAutoTableUpdate === 'function') {
-            setTimeout(() => checkAndTriggerAutoTableUpdate(chat, replyOptions.requestRoundId), 650);
+            setTimeout(() => checkAndTriggerAutoTableUpdate(chat, replyOptions.inspectOp || replyOptions.requestRoundId), 650);
         }
         if (!replyOptions.suppressAutoTasks && typeof checkAndTriggerVectorMemory === 'function') {
-            setTimeout(() => checkAndTriggerVectorMemory(chat), 800);
+            setTimeout(() => checkAndTriggerVectorMemory(chat, replyOptions.inspectOp || replyOptions.requestRoundId), 800);
         }
 
         // 角色主动生成小剧场（仅私聊，按概率触发）
         // 直接调用，无延迟——generateCharTheater 内部会立即推送通知气泡
         if (targetChatType === 'private' && replyOptions.backgroundReason !== 'followUp' && typeof maybeGenerateCharTheater === 'function') {
-            maybeGenerateCharTheater(targetChatId);
+            maybeGenerateCharTheater(targetChatId, replyOptions.inspectOp);
         }
     }
 }
@@ -1269,7 +1284,7 @@ async function _doRegenerate(chat, chatType, lastUserMessageIndex, saveVersion =
     let restore = null;
     const accepted = await getAiReply(chat.id, chatType, false, false, false, false, {
         serverBackground: !tavernLink,
-        manual: true,
+        manual: true, regenerate: true,
         chatViewScope,
         tavernLinkId: tavernLink?.id,
         tavernFloor: seed?.tavernBridgeFloor,

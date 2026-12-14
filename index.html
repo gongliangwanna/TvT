@@ -32,15 +32,16 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css" media="print" onload="this.media='all'">
     <link rel="manifest" href="pwa-manifest.json" crossorigin="use-credentials">
     <!-- CSS Split: Base & Layout -->
-    <link rel="stylesheet" href="css/base.css?tavern-v=2cd160f5678668fd">
+    <link rel="stylesheet" href="css/base.css?tavern-v=9bb374ea0dd0894b">
     <link rel="stylesheet" href="css/layout.css?tavern-v=fd1ebf7d46662dea">
 
     <!-- CSS Split: Core Features -->
-    <link rel="stylesheet" href="css/chat.css?tavern-v=032c148bfaf0b18a">
-    <link rel="stylesheet" href="css/settings.css?tavern-v=65077519e3260914">
+    <link rel="stylesheet" href="css/chat.css?tavern-v=a16cdb802626b70e">
+    <link rel="stylesheet" href="css/modules/veo.css?tavern-v=93ade7bfd5dcca4d">
+    <link rel="stylesheet" href="css/settings.css?tavern-v=3dbf728795da3117">
     <link rel="stylesheet" href="css/modules/character-relationships.css?tavern-v=c4f320ad8e29a79b">
     <link rel="stylesheet" href="css/modules/beauty-room.css?tavern-v=dfd7d8a2eef98223">
-    <link rel="stylesheet" href="css/modules/avatar-frames.css?tavern-v=735ebdb0416261ac">
+    <link rel="stylesheet" href="css/modules/avatar-frames.css?tavern-v=c571b23faaba4303">
     <link rel="stylesheet" href="css/modules/wallpaper.css?tavern-v=cfed015c59c426fb">
     <link rel="stylesheet" href="css/modules/polls.css?tavern-v=35bdfa1b3997adba">
     <link rel="stylesheet" href="css/modules/chat-files.css?tavern-v=ea65020c20d65e5c">
@@ -70,17 +71,18 @@
     <link rel="stylesheet" href="css/modules/tutorial.css?tavern-v=e44b71d3c5d8bb14">
     <link rel="stylesheet" href="css/modules/feedback.css?tavern-v=1cc52d28b8b49883">
     <link rel="stylesheet" href="css/modules/live.css?tavern-v=7e1cdda24e4216cf">
-    <link rel="stylesheet" href="css/modules/shop.css?tavern-v=0509e0cc04f979e1">
-    <link rel="stylesheet" href="css/modules/cot_settings.css?tavern-v=a4aa3b23b6b5efab">
+    <link rel="stylesheet" href="css/modules/shop.css?tavern-v=def0a6acb65d8ab4">
+    <link rel="stylesheet" href="css/modules/cot_settings.css?tavern-v=43c47bc5be560e91">
     <link rel="stylesheet" href="css/modules/video_call.css?tavern-v=74c09f3d47cacda7">
     <link rel="stylesheet" href="css/modules/archive.css?tavern-v=f4dd4807284259da">
     <link rel="stylesheet" href="css/modules/favorites.css?tavern-v=ae2a3b77135d0630">
     <link rel="stylesheet" href="css/modules/appearance_settings.css?tavern-v=21cc4ae13e47960f">
     <link rel="stylesheet" href="css/modules/avatar_recognition.css?tavern-v=27a8264379763d2d">
-    <link rel="stylesheet" href="css/modules/node_system.css?tavern-v=19c915960e98b68f">
+    <link rel="stylesheet" href="css/modules/node_system.css?tavern-v=b8f2446861cec36b">
     <link rel="stylesheet" href="css/modules/msg_version.css?tavern-v=00e9daab7e39f718">
     <link rel="stylesheet" href="css/modules/keep_alive.css?tavern-v=c7ab75b5274f742d">
     <link rel="stylesheet" href="css/modules/mcp.css?tavern-v=2b32b6783d58fde5">
+    <link rel="stylesheet" href="css/tools/api-call-inspector.css?tavern-v=1756ae313c2ce11c">
 
     <!-- Other Styles -->
     <link rel="stylesheet" href="contacts.css?tavern-v=9eee4d91595cb182">
@@ -109,31 +111,31 @@
 
     <!-- 页面片段按顺序同步载入并装配；使用普通脚本以兼容 file:// 双击打开。 -->
     <script data-ovo-html-loader src="js/generated/html/00-init.js?tavern-v=45b2898b3f43aa54"></script>
-    <script data-ovo-html-loader src="js/generated/html/01-chat-core.js?tavern-v=1025e8d1aa4205e7"></script>
-    <script data-ovo-html-loader src="js/generated/html/02-reminders-avatars-stickers.js?tavern-v=ab7d9aa9dc9ec916"></script>
-    <script data-ovo-html-loader src="js/generated/html/03-worldbook.js?tavern-v=1605086de2840d13"></script>
-    <script data-ovo-html-loader src="js/generated/html/04-api-main.js?tavern-v=9252a0464b2815bc"></script>
-    <script data-ovo-html-loader src="js/generated/html/05-api-secondary.js?tavern-v=c83a75d8fcb3c7a0"></script>
-    <script data-ovo-html-loader src="js/generated/html/06-api-specialized.js?tavern-v=f85ae45f7959cf71"></script>
-    <script data-ovo-html-loader src="js/generated/html/07-api-images.js?tavern-v=78bd952b8e994431"></script>
-    <script data-ovo-html-loader src="js/generated/html/08-api-tts.js?tavern-v=02f7a0ea3b570227"></script>
-    <script data-ovo-html-loader src="js/generated/html/09-general-settings.js?tavern-v=93c2605c061649be"></script>
-    <script data-ovo-html-loader src="js/generated/html/10-chat-dialogs.js?tavern-v=7ce3d5de73f7fd17"></script>
-    <script data-ovo-html-loader src="js/generated/html/11-chat-settings-basics.js?tavern-v=28223b364b18e955"></script>
-    <script data-ovo-html-loader src="js/generated/html/12-chat-settings-features.js?tavern-v=f164b011e1bba250"></script>
-    <script data-ovo-html-loader src="js/generated/html/13-chat-settings-extensions.js?tavern-v=af80804229a4fec7"></script>
-    <script data-ovo-html-loader src="js/generated/html/14-chat-settings-avatar.js?tavern-v=94a9eed247ffad43"></script>
-    <script data-ovo-html-loader src="js/generated/html/15-chat-settings-prompts-media-node.js?tavern-v=17b644c1c8befa41"></script>
-    <script data-ovo-html-loader src="js/generated/html/16-archive-theater.js?tavern-v=2228e3cd24b1e827"></script>
-    <script data-ovo-html-loader src="js/generated/html/17-group-settings.js?tavern-v=5722019d682a9052"></script>
-    <script data-ovo-html-loader src="js/generated/html/18-memory-favorites.js?tavern-v=e5e47f794286430c"></script>
-    <script data-ovo-html-loader src="js/generated/html/19-forum-social.js?tavern-v=adc947e4e3ba0fd1"></script>
-    <script data-ovo-html-loader src="js/generated/html/20-magic-storage-peek.js?tavern-v=3f38b4e7e4fbe66b"></script>
-    <script data-ovo-html-loader src="js/generated/html/21-video-call.js?tavern-v=66757d4ad64f601e"></script>
-    <script data-ovo-html-loader src="js/generated/html/22-lifestyle.js?tavern-v=6e90e11b7ee4d635"></script>
-    <script data-ovo-html-loader src="js/generated/html/23-node-system.js?tavern-v=7c3d4af2a7044c52"></script>
-    <script data-ovo-html-loader src="js/generated/html/24-mcp.js?tavern-v=3eae1f68becfe506"></script>
-    <script data-ovo-html-loader src="js/generated/html/25-global-modals.js?tavern-v=e608a4c6a6678bdd"></script>
+    <script data-ovo-html-loader src="js/generated/html/01-chat-core.js?tavern-v=00e921f777c1eba1"></script>
+    <script data-ovo-html-loader src="js/generated/html/02-reminders-avatars-stickers.js?tavern-v=c1fc7230689f7be3"></script>
+    <script data-ovo-html-loader src="js/generated/html/03-worldbook.js?tavern-v=4edf7bfa50301156"></script>
+    <script data-ovo-html-loader src="js/generated/html/04-api-main.js?tavern-v=bda266da82571d6a"></script>
+    <script data-ovo-html-loader src="js/generated/html/05-api-secondary.js?tavern-v=5750ea8cb948a4f9"></script>
+    <script data-ovo-html-loader src="js/generated/html/06-api-specialized.js?tavern-v=fbb10031fcfe6c71"></script>
+    <script data-ovo-html-loader src="js/generated/html/07-api-images.js?tavern-v=39a6d95f099e9152"></script>
+    <script data-ovo-html-loader src="js/generated/html/08-api-tts.js?tavern-v=e33d84f6521b0287"></script>
+    <script data-ovo-html-loader src="js/generated/html/09-general-settings.js?tavern-v=00770452d7fb0bbf"></script>
+    <script data-ovo-html-loader src="js/generated/html/10-chat-dialogs.js?tavern-v=f00d1f65c482d373"></script>
+    <script data-ovo-html-loader src="js/generated/html/11-chat-settings-basics.js?tavern-v=74ea3c53e2ce68a1"></script>
+    <script data-ovo-html-loader src="js/generated/html/12-chat-settings-features.js?tavern-v=9744cea9ac90e3a4"></script>
+    <script data-ovo-html-loader src="js/generated/html/13-chat-settings-extensions.js?tavern-v=5b48a43a2d3c08fb"></script>
+    <script data-ovo-html-loader src="js/generated/html/14-chat-settings-avatar.js?tavern-v=09c179d6ac0de4c1"></script>
+    <script data-ovo-html-loader src="js/generated/html/15-chat-settings-prompts-media-node.js?tavern-v=feccb04de792af06"></script>
+    <script data-ovo-html-loader src="js/generated/html/16-archive-theater.js?tavern-v=6148cf896e696f8c"></script>
+    <script data-ovo-html-loader src="js/generated/html/17-group-settings.js?tavern-v=563d308c46215897"></script>
+    <script data-ovo-html-loader src="js/generated/html/18-memory-favorites.js?tavern-v=f652c360366a301c"></script>
+    <script data-ovo-html-loader src="js/generated/html/19-forum-social.js?tavern-v=8bff8417f444393f"></script>
+    <script data-ovo-html-loader src="js/generated/html/20-magic-storage-peek.js?tavern-v=d9b8d41a97e8a0cd"></script>
+    <script data-ovo-html-loader src="js/generated/html/21-video-call.js?tavern-v=11e4b45aed176cf7"></script>
+    <script data-ovo-html-loader src="js/generated/html/22-lifestyle.js?tavern-v=16a8523342549efd"></script>
+    <script data-ovo-html-loader src="js/generated/html/23-node-system.js?tavern-v=f3bda5bf9516fc94"></script>
+    <script data-ovo-html-loader src="js/generated/html/24-mcp.js?tavern-v=0e84d5fec5846211"></script>
+    <script data-ovo-html-loader src="js/generated/html/25-global-modals.js?tavern-v=fab794073394bcba"></script>
     <script data-ovo-html-loader src="js/generated/html/99-mount.js?tavern-v=1d9618afa85b9dcc"></script>
     <!-- ===== 酒馆互通外挂 开始（由 tavern/apply-patch.ps1 自动添加，位置必须在 99-mount.js 之后、ui.js 之前）===== -->
     <script src="tavern/tavern_sync.js?tavern-v=458acec2ff430b52"></script>
@@ -151,8 +153,8 @@
 
     <!-- [1. 基础层] -->
     <script src="js/core/file-download.js?tavern-v=50b50d78d4598822"></script>
-    <script src="js/core/ui-and-content-utils.js?tavern-v=a830dcb4c78a56fe"></script>
-    <script src="js/core/avatar-frames.js?tavern-v=36fe69be983e9a94"></script>
+    <script src="js/core/ui-and-content-utils.js?tavern-v=d26aba9c98ba6efc"></script>
+    <script src="js/core/avatar-frames.js?tavern-v=e1ad522e1e027718"></script>
     <script src="js/generated/notification-policy.js?tavern-v=5da72a6daecdfd43"></script>
     <script src="js/core/notification-runtime.js?tavern-v=429a9e2319dad6cb"></script>
     <script src="js/core/push-notifications.js?tavern-v=43c8c291e144ee61"></script>
@@ -162,22 +164,23 @@
     <script src="js/modules/interactive-message-examples.js?tavern-v=5a3ba7e51e861623"></script>
     <script src="js/core/centered-select.js?tavern-v=778fc134d66c17ed"></script> <!-- 统一居中选择弹窗：接管原生 select 展开交互 -->
     <script src="js/core/expanded-text-editor.js?tavern-v=a24b1c31a70363f0"></script>
-    <script src="js/core/novelai-compat.js?tavern-v=e58623eb139cddfc"></script> <!-- NovelAI 请求格式、预设与参考图适配 -->
-    <script src="js/core/face-lock.js?tavern-v=3833c5aac5ac03c8"></script> <!-- 角色人物参考与生图任务上下文 -->
-    <script src="js/core/api-and-image-utils.js?tavern-v=254f6af5d0a58577"></script> <!-- 工具函数：图片压缩、Toast提示、随机数等 -->
-    <script src="js/data/defaults-and-state.js?tavern-v=727c5b919aff80d8"></script>
+    <script src="js/core/novelai-compat.js?tavern-v=ec9725fd1c550859"></script> <!-- NovelAI 请求格式、预设与参考图适配 -->
+    <script src="js/core/face-lock.js?tavern-v=3addce1e1a6e7105"></script> <!-- 角色人物参考与生图任务上下文 -->
+    <script src="js/core/api-and-image-utils.js?tavern-v=b4e6868f5ca63a93"></script> <!-- 工具函数：图片压缩、Toast提示、随机数等 -->
+    <script src="js/data/defaults-and-state.js?tavern-v=bb2337472581437b"></script>
     <script src="js/data/indexed-db.js?tavern-v=cacda3b5a2ee4b90"></script> <!-- 数据层：Dexie数据库配置、全局变量定义、数据存取 -->
+    <script src="js/modules/ai/api-call-inspector.js?tavern-v=100ff570853b6502"></script> <!-- 调用检查：记录实际模型请求 -->
     <script src="js/modules/status-storage.js?tavern-v=fca367c5d276bb4d"></script> <!-- 状态栏模板策略与手动整理 -->
     <script src="js/core/role-api-routing.js?tavern-v=ff51185a46e64c3e"></script>
-    <script src="js/core/bilingual-content.js?tavern-v=2f699c923048ba8e"></script> <!-- 非聊天场景的双语阅读 -->
-    <script src="js/modules/novelai-vibe.js?tavern-v=9123e53e659f1410"></script> <!-- NovelAI 原生 VIBE 素材、编码与组管理 -->
-    <script src="js/modules/novelai-studio.js?tavern-v=ac3da02f3e9f8548"></script> <!-- NovelAI 独立创作工具 -->
+    <script src="js/core/bilingual-content.js?tavern-v=638fcf06e898c019"></script> <!-- 非聊天场景的双语阅读 -->
+    <script src="js/modules/novelai-vibe.js?tavern-v=0ef0d70fd8752d20"></script> <!-- NovelAI 原生 VIBE 素材、编码与组管理 -->
+    <script src="js/modules/novelai-studio.js?tavern-v=ec39fb714bb554e2"></script> <!-- NovelAI 独立创作工具 -->
 
     <!-- [2. 核心交互层] -->
-    <script src="js/ui.js?tavern-v=06d01f5beb16cb8c"></script> <!-- UI交互：界面切换、主屏幕逻辑、右键菜单 -->
+    <script src="js/ui.js?tavern-v=98da021316f17a5a"></script> <!-- UI交互：界面切换、主屏幕逻辑、右键菜单 -->
     <script src="js/modules/chat-keyboard-layout.js?tavern-v=f4d1473f7786f59c"></script>
     <script src="js/modules/custom-widgets.js?tavern-v=08a585f79f743b15"></script>
-    <script src="js/modules/free-home.js?tavern-v=f580ad91e45792f1"></script> <!-- 自由主屏幕布局与触屏编辑 -->
+    <script src="js/modules/free-home.js?tavern-v=0178e5f026f4c30a"></script> <!-- 自由主屏幕布局与触屏编辑 -->
     <!-- Chat Modules -->
     <script src="js/modules/chat_list.js?tavern-v=ddbc50bf8a377c84"></script>
     <script src="js/modules/chat-map-browser.js?tavern-v=8fd70b0d88660803"></script>
@@ -185,46 +188,50 @@
     <script src="js/modules/chat-location.js?tavern-v=24ba2b8ab82d4db3"></script>
     <script src="js/modules/character_import.js?tavern-v=6008380aa99cfcd6"></script>
     <script src="js/modules/chat-views.js?tavern-v=51c10b76ef6abc64"></script>
-    <script src="js/modules/chat-render/message-list.js?tavern-v=5198866c03d4f2a6"></script>
-    <script src="js/modules/chat-render/message-bubble.js?tavern-v=80bb8fe6e8349307"></script>
-    <script src="js/modules/chat-render/message-reactions.js?tavern-v=7799f5c3ef19986f"></script>
-    <script src="js/modules/chat-render/message-actions.js?tavern-v=2ebfd6d870589ae7"></script>
-    <script src="js/modules/chat-render/image-generation.js?tavern-v=7aefce2088e4ca44"></script>
-    <script src="js/modules/chat-ai/context-and-image.js?tavern-v=e5887f822786b7c6"></script>
-    <script src="js/modules/mcp/protocol.js?tavern-v=6b0d49aefc1fd81c"></script>
-    <script src="js/modules/mcp/manager.js?tavern-v=42a24255fcf08e2b"></script>
-    <script src="js/modules/chat-ai/mcp-orchestrator.js?tavern-v=d82901d282cf6849"></script>
+    <script src="js/modules/chat-render/message-list.js?tavern-v=ebaca951787c2309"></script>
+    <script src="js/modules/chat-render/message-bubble.js?tavern-v=14a5fc121110942d"></script>
+    <script src="js/modules/chat-render/message-reactions.js?tavern-v=f8cf9f3909767f41"></script>
+    <script src="js/modules/chat-render/message-actions.js?tavern-v=97f210dc0bb3b42a"></script>
+    <script src="js/modules/chat-render/image-generation.js?tavern-v=08d33b6edea20549"></script>
+    <script src="js/modules/veo/service.js?tavern-v=7ad50d750ba48bb1"></script>
+    <script src="js/modules/veo/messages.js?tavern-v=3ed21985c3133e1c"></script>
+    <script src="js/modules/veo/controls.js?tavern-v=6cff57efb29754a1"></script>
+    <script src="js/modules/chat-ai/context-and-image.js?tavern-v=60d2008a7dc69343"></script>
+    <script src="js/modules/mcp/protocol.js?tavern-v=3e0f21168db8cd59"></script>
+    <script src="js/modules/mcp/manager.js?tavern-v=eab87921328972fe"></script>
+    <script src="js/modules/chat-ai/mcp-orchestrator.js?tavern-v=1d00ebced2a2d9d8"></script>
     <script src="js/modules/chat-ai/reply-resilience.js?tavern-v=558fc7e54f1b1f18"></script>
-    <script src="js/modules/chat-ai/request-and-stream.js?tavern-v=cea9cbbf292abba2"></script>
-    <script src="js/modules/chat-ai/response-and-control.js?tavern-v=168a384af8588bbc"></script>
-    <script src="js/modules/chat-ai/prompt-helpers.js?tavern-v=f5ca13bfa7e7f21c"></script>
-    <script src="js/modules/chat-ai/prompt-studio.js?tavern-v=e2d25d825b4b4917"></script>
-    <script src="js/modules/chat-ai/private-prompt.js?tavern-v=bcc1824d24fd1f96"></script>
-    <script src="js/modules/chat-ai/token-stats.js?tavern-v=688ca2a6b93c71a3"></script>
-    <script src="js/modules/chat-ai/token-ui.js?tavern-v=ce840e895f3379ac"></script>
-    <script src="js/modules/chat-ai/call-reply.js?tavern-v=c53e143071f802b3"></script>
+    <script src="js/modules/chat-ai/request-and-stream.js?tavern-v=8130c4ce1877779b"></script>
+    <script src="js/modules/chat-ai/response-and-control.js?tavern-v=0770ba6606521879"></script>
+    <script src="js/modules/chat-ai/prompt-helpers.js?tavern-v=d6e818e0c99be9db"></script>
+    <script src="js/modules/chat-ai/prompt-studio.js?tavern-v=75885049b5a74360"></script>
+    <script src="js/modules/chat-ai/private-prompt.js?tavern-v=b00729dc4192113f"></script>
+    <script src="js/modules/chat-ai/token-stats.js?tavern-v=ea66eb0668141cc3"></script>
+    <script src="js/modules/chat-ai/token-ui.js?tavern-v=b2b2eaad020ed5db"></script>
+    <script src="js/modules/chat-ai/call-reply.js?tavern-v=17b373bd47a7a6b3"></script>
+    <script src="js/modules/ai/api-call-inspector-ui.js?tavern-v=872b43470ef7d4a4"></script>
     <script src="js/modules/chat_features.js?tavern-v=17d48c300a70e53d"></script>
-    <script src="js/modules/poke.js?tavern-v=edafc808aa2213b2"></script> <!-- 拍一拍：单聊/群聊轻互动 -->
+    <script src="js/modules/poke.js?tavern-v=23faca71bc7710df"></script> <!-- 拍一拍：单聊/群聊轻互动 -->
     <script src="js/modules/polls.js?tavern-v=f741b40f5ed405f4"></script> <!-- 投票：原生卡片与按需角色互动 -->
     <script src="js/modules/chat-files.js?tavern-v=4953fec992fda93e"></script>
     <script src="js/modules/chat-forward.js?tavern-v=e40cdca1e9cebe93"></script>
     <script src="js/modules/character-profile.js?tavern-v=3ec7fb8ef696119d"></script>
-    <script src="js/modules/avatar_recognition.js?tavern-v=aebc684a12262562"></script>
-    <script src="js/modules/chat_ops.js?tavern-v=901ebfb898fb5d92"></script>
-    <script src="js/chat.js?tavern-v=ae14e0376565f2e7"></script> <!-- 聊天核心入口 -->
+    <script src="js/modules/avatar_recognition.js?tavern-v=25e92f174889c506"></script>
+    <script src="js/modules/chat_ops.js?tavern-v=c6060c331133c07e"></script>
+    <script src="js/chat.js?tavern-v=967624d75e4cbbac"></script> <!-- 聊天核心入口 -->
     <script src="js/group-chat/runtime-and-private-chat.js?tavern-v=9e6074e472a61fcc"></script>
-    <script src="js/group-chat/settings-and-prompt.js?tavern-v=0adcb35d6be894d5"></script> <!-- 群聊系统：群聊管理、设置、Prompt生成 -->
+    <script src="js/group-chat/settings-and-prompt.js?tavern-v=36340a9781da6c4e"></script> <!-- 群聊系统：群聊管理、设置、Prompt生成 -->
     <script src="js/contacts.js?tavern-v=a3cf3f45fbcdc950"></script> <!-- 联系人：好友列表、名片 -->
-    <script src="js/settings/chat-settings.js?tavern-v=ee39f6be2b381678"></script>
+    <script src="js/settings/chat-settings.js?tavern-v=50fda13b80d6924c"></script>
     <script src="js/settings/prompt-studio-settings.js?tavern-v=58cd9a3e80752370"></script>
-    <script src="js/settings/notification-settings.js?tavern-v=e5dc46dc3f94f5f0"></script>
+    <script src="js/settings/notification-settings.js?tavern-v=40300873602b632d"></script>
     <script src="js/settings/magic-room-settings.js?tavern-v=0cf85d1eabaf235f"></script>
     <script src="js/modules/vector-memory-core.js?tavern-v=7f6de3bbe92ec3d5"></script>
-    <script src="js/settings/api-settings.js?tavern-v=de036128ad27d084"></script>
+    <script src="js/settings/api-settings.js?tavern-v=212224ce5e30b6e3"></script>
     <script src="js/settings/role-api-settings.js?tavern-v=f66b78d5c431c091"></script>
-    <script src="js/group-chat/member-api-runtime.js?tavern-v=3cd70c78d8bbb315"></script>
-    <script src="js/settings/api-presets.js?tavern-v=84c2543b7c831fd5"></script>
-    <script src="js/settings/image-api-settings.js?tavern-v=a7172fa49d89bce2"></script>
+    <script src="js/group-chat/member-api-runtime.js?tavern-v=a55a80380219ee2e"></script>
+    <script src="js/settings/api-presets.js?tavern-v=655bdb5a6aac56df"></script>
+    <script src="js/settings/image-api-settings.js?tavern-v=963a756fc3e35e16"></script>
     <script src="js/settings/style-presets.js?tavern-v=1dbeb7ec01938aca"></script>
     <script src="js/settings/beauty-room-art.js?tavern-v=4f8f904ce489efc5"></script>
     <script src="js/settings/beauty-room-style.js?tavern-v=d24fd7f104ac0e3a"></script>
@@ -237,70 +244,70 @@
     <script src="js/settings/customize-settings.js?tavern-v=0ad9e7cc0c8f95ea"></script>
     <script src="js/settings/appearance-status-settings.js?tavern-v=dafead3a086f7343"></script>
     <script src="js/settings/tts-settings.js?tavern-v=8082d0599271a68f"></script> <!-- 设置管理：API设置、外观自定义、预设管理 -->
-    <script src="js/modules/block_system.js?tavern-v=979695b0103b3fa9"></script> <!-- 拉黑与好友申请 -->
+    <script src="js/modules/block_system.js?tavern-v=b038e90dd92e3cc3"></script> <!-- 拉黑与好友申请 -->
 
     <!-- [3. 独立功能模块 (Plugins)] -->
-    <script src="js/modules/sticker.js?tavern-v=2b455b8df0110927"></script> <!-- 表情包管理系统 -->
-    <script src="js/modules/pomodoro.js?tavern-v=2bf50960799600f5"></script> <!-- 番茄钟专注功能 -->
+    <script src="js/modules/sticker.js?tavern-v=7c5056f3a052e7ce"></script> <!-- 表情包管理系统 -->
+    <script src="js/modules/pomodoro.js?tavern-v=2e95410d67ed4695"></script> <!-- 番茄钟专注功能 -->
     <script src="js/modules/forum/core.js?tavern-v=c71b29066cce9316"></script>
     <script src="js/modules/forum/accounts-and-binding.js?tavern-v=cf14650c6a5df6eb"></script>
     <script src="js/modules/forum/post-detail.js?tavern-v=b8f05edc0d3d41fe"></script>
-    <script src="js/modules/forum/post-generation.js?tavern-v=5cf0fd51c47d44c2"></script>
-    <script src="js/modules/forum/settings-and-profile.js?tavern-v=a775af7be2db4fbc"></script>
+    <script src="js/modules/forum/post-generation.js?tavern-v=7de28abcfa01f5d9"></script>
+    <script src="js/modules/forum/settings-and-profile.js?tavern-v=5d3d1bf67bef9676"></script>
     <script src="js/modules/forum/direct-messages.js?tavern-v=1ed90d338c79fb1d"></script>
-    <script src="js/modules/forum/ai-interactions.js?tavern-v=abe17588a1b31999"></script> <!-- 虚拟论坛功能 -->
-    <script src="js/modules/theater/data-and-render.js?tavern-v=71c573d9c29ba3f7"></script>
+    <script src="js/modules/forum/ai-interactions.js?tavern-v=cc14684944558c49"></script> <!-- 虚拟论坛功能 -->
+    <script src="js/modules/theater/data-and-render.js?tavern-v=5411c37b0f78bd7c"></script>
     <script src="js/modules/theater/editor-and-generation.js?tavern-v=01e77492e2cb860d"></script>
     <script src="js/modules/theater/share-and-edit.js?tavern-v=6705930b8828ec9f"></script>
     <script src="js/modules/theater/presets-and-html.js?tavern-v=915c7acaed4a5cdc"></script>
-    <script src="js/modules/theater/character-theater.js?tavern-v=75c0cbdc05a3d205"></script> <!-- 小剧场功能 -->
+    <script src="js/modules/theater/character-theater.js?tavern-v=763307ae6964953f"></script> <!-- 小剧场功能 -->
     <script src="js/modules/worldbook/import-export.js?tavern-v=9c8a286daed9963b"></script>
-    <script src="js/modules/worldbook/setup.js?tavern-v=d484f278bee57a61"></script>
+    <script src="js/modules/worldbook/setup.js?tavern-v=2969f74b3d93ac40"></script>
     <script src="js/modules/worldbook/render.js?tavern-v=19858a54e92958ff"></script> <!-- 世界书设定集 -->
     <script src="js/modules/peek/setup-and-storage.js?tavern-v=2a9d468788918c07"></script>
     <script src="js/modules/peek/history-and-memory.js?tavern-v=b35ed9f2bc9c18eb"></script>
     <script src="js/modules/peek/history-ui.js?tavern-v=ebf127650b2cb9d4"></script>
-    <script src="js/modules/peek/social-apps.js?tavern-v=5c061224afbd0f67"></script>
+    <script src="js/modules/peek/social-apps.js?tavern-v=0a3071180ea7a31f"></script>
     <script src="js/modules/peek/app-renderers.js?tavern-v=9fe31faa92c4862e"></script>
-    <script src="js/modules/peek/prompt-and-generation.js?tavern-v=42ef4f75fc0ff87e"></script> <!-- 偷看手机(相册/短信等) -->
-    <script src="js/modules/journal/setup.js?tavern-v=c005d456d04c3025"></script>
-    <script src="js/modules/journal/render-and-generate.js?tavern-v=f2d38f4979795e1a"></script>
+    <script src="js/modules/peek/prompt-and-generation.js?tavern-v=c4497080d50e9ccf"></script> <!-- 偷看手机(相册/短信等) -->
+    <script src="js/modules/journal/setup.js?tavern-v=951e5d68b1d1b62c"></script>
+    <script src="js/modules/journal/render-and-generate.js?tavern-v=95d943651bf1fc02"></script>
     <script src="js/modules/journal/automatic-journal.js?tavern-v=cdf2eb4705e87363"></script> <!-- 回忆日记生成 -->
-    <script src="js/modules/memory_table.js?tavern-v=0c92b75a2e4d9dab"></script> <!-- 结构化记忆 -->
-    <script src="js/modules/vector_memory.js?tavern-v=1e9756243036ffd8"></script> <!-- 向量记忆 -->
+    <script src="js/modules/memory_table.js?tavern-v=99df831632139187"></script> <!-- 结构化记忆 -->
+    <script src="js/modules/vector_memory.js?tavern-v=330ce7deca4090c0"></script> <!-- 向量记忆 -->
     <script src="js/modules/reminder.js?tavern-v=b10e8e8b05f9bc9f"></script> <!-- 提醒事项 -->
     <script src="js/modules/storage.js?tavern-v=f53c1f274818075f"></script> <!-- 存储空间分析图表 -->
     <script src="js/modules/status-storage-ui.js?tavern-v=357b38008020c70b"></script>
     <script src="js/modules/widgets.js?tavern-v=705eee65f61b9963"></script> <!-- 桌面小组件设置 -->
     <script src="js/modules/tutorial/guides.js?tavern-v=89fff5e486ae3e92"></script>
     <script src="js/modules/tutorial/file-update.js?tavern-v=721b2b6aa4fdbc20"></script>
-    <script src="js/modules/tutorial/content-and-data-tools.js?tavern-v=357cf4b928384d07"></script>
+    <script src="js/modules/tutorial/content-and-data-tools.js?tavern-v=14a12b1a185e9fe4"></script>
     <script src="js/modules/feedback-tools.js?tavern-v=7a79b83d3f91dd97"></script>
     <script src="js/modules/feedback.js?tavern-v=61977b40fe8013b8"></script> <!-- UWU 反馈与许愿 -->
-    <script src="js/modules/tutorial/backup-and-restore.js?tavern-v=35fd8f79ba0a38ad"></script>
-    <script src="js/modules/tutorial/github-backup.js?tavern-v=113232d94733eaed"></script> <!-- 教程、更新日志、GitHub备份 -->
+    <script src="js/modules/tutorial/backup-and-restore.js?tavern-v=f2d2aa21caa568ef"></script>
+    <script src="js/modules/tutorial/github-backup.js?tavern-v=14894ada52868fef"></script> <!-- 教程、更新日志、GitHub备份 -->
     <script src="js/modules/tutorial/self-hosted-backup-format.js?tavern-v=db539d70a8bbdd1d"></script>
-    <script src="js/modules/tutorial/self-hosted-backup.js?tavern-v=3ee2fa82956c5f7d"></script>
+    <script src="js/modules/tutorial/self-hosted-backup.js?tavern-v=d926256570ac0f54"></script>
     <script src="js/modules/tutorial/self-hosted-backup-ui.js?tavern-v=447accdda11b1819"></script>
-    <script src="js/modules/moments-publishing.js?tavern-v=dfc468c4a9da3bb4"></script> <!-- 动态发布 -->
-    <script src="js/modules/character-relationships.js?tavern-v=6ad310287c546edd"></script>
+    <script src="js/modules/moments-publishing.js?tavern-v=019b969523ef4de5"></script> <!-- 动态发布 -->
+    <script src="js/modules/character-relationships.js?tavern-v=25c7f3dc32211a26"></script>
     <script src="js/modules/character-group-invites.js?tavern-v=82ed949e67d5cee6"></script>
     <script src="js/modules/character-relationships-ui.js?tavern-v=d97544f663d5c13e"></script>
     <script src="js/modules/more_menu.js?tavern-v=a4287aa1d45bc77c"></script> <!-- 更多菜单与状态栏管理 -->
     <script src="tavern-extension/transport.js?tavern-v=86161f07262ef66c"></script>
     <script src="js/modules/tavern-bridge.js?tavern-v=e8fd63fc46ce290c"></script>
     <script src="js/modules/regex_filter.js?tavern-v=dcb2a423b35d55ed"></script> <!-- 正则过滤模块 -->
-    <script src="js/modules/favorites.js?tavern-v=53f80dce31f0acfe"></script> <!-- 消息收藏 -->
+    <script src="js/modules/favorites.js?tavern-v=36c192d636372dbd"></script> <!-- 消息收藏 -->
     <script src="js/modules/search.js?tavern-v=af2890c8b399770a"></script> <!-- 聊天记录搜索模块 -->
-    <script src="js/modules/battery_interaction.js?tavern-v=4de93b99318404cf"></script> <!-- 电量交互模块 -->
+    <script src="js/modules/battery_interaction.js?tavern-v=cbf1d42703a36c7a"></script> <!-- 电量交互模块 -->
     <script src="js/modules/gallery.js?tavern-v=75010aad7a8588b9"></script> <!-- 角色相册管理模块 -->
     <script src="js/modules/live.js?tavern-v=3aa50e45588275fd"></script> <!-- 直播间模块 -->
-    <script src="js/modules/shop.js?tavern-v=1027aa10f99bf469"></script> <!-- 商城模块 -->
-    <script src="js/modules/cot_settings.js?tavern-v=717075790c6277a0"></script> <!-- 思维链设置模块 -->
-    <script src="js/modules/tts_service.js?tavern-v=3184fdc9ce7303e0"></script> <!-- TTS 语音合成代理服务 -->
+    <script src="js/modules/shop.js?tavern-v=4c0e534b4701960e"></script> <!-- 商城模块 -->
+    <script src="js/modules/cot_settings.js?tavern-v=408ab4a69f569632"></script> <!-- 思维链设置模块 -->
+    <script src="js/modules/tts_service.js?tavern-v=eb6eec3d5258d559"></script> <!-- TTS 语音合成代理服务 -->
     <script src="js/modules/voice_selector.js?tavern-v=a72a00c95f5b7e04"></script> <!-- 音色选择器 -->
-    <script src="js/modules/tts_settings.js?tavern-v=02839f145bf0a262"></script> <!-- TTS 设置管理 -->
-    <script src="js/modules/video_call.js?tavern-v=9207f97ff0cfaab4"></script> <!-- 视频通话模块 -->
+    <script src="js/modules/tts_settings.js?tavern-v=fe81ff28d545a64b"></script> <!-- TTS 设置管理 -->
+    <script src="js/modules/video_call.js?tavern-v=80a6a34a09d6266b"></script> <!-- 视频通话模块 -->
     <script src="js/modules/archive.js?tavern-v=06fcbf9770d3b444"></script> <!-- 记忆存档库模块 -->
     <script src="js/modules/piggy_bank.js?tavern-v=28e66b261afe3495"></script> <!-- 存钱罐（钱包）模块 -->
     <script src="js/modules/appearance_settings.js?tavern-v=1110ec68115dbb42"></script> <!-- 外观设置：整体 UI 切换 -->
@@ -314,13 +321,13 @@
     <script src="js/modules/music/providers.js?tavern-v=0ebc20c10f2a9adb"></script>
     <script src="js/modules/music/library.js?tavern-v=9d36c44fda1469ad"></script>
     <script src="js/modules/music/player.js?tavern-v=19cba179a419edb4"></script>
-    <script src="js/modules/music/ui.js?tavern-v=78eebb48d3860c34"></script>
+    <script src="js/modules/music/ui.js?tavern-v=d9c189b043fc1564"></script>
     <script src="js/modules/read-together/entry.js?tavern-v=8afea4b9d243e99d"></script>
     <script src="js/modules/couple-space.js?tavern-v=1ab275b1112fb9e4"></script>
     <script src="js/modules/follow_up_reply.js?tavern-v=cf5b841fdeea190d"></script> <!-- 角色回复后追发消息 -->
 
     <!-- [4. 程序入口] -->
-    <script src="js/main.js?tavern-v=3cf50040da2d7ae9"></script> <!-- 主入口：初始化(init)、全局事件监听 -->
+    <script src="js/main.js?tavern-v=5754eb7f4e6ef2dc"></script> <!-- 主入口：初始化(init)、全局事件监听 -->
 </body>
 
 </html>
